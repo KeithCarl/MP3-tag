@@ -9,11 +9,42 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-MP3 Tag Editor — a self-hosted web app for bulk-editing ID3 tags on a music library. FastAPI backend + React/Vite frontend, deployed via Docker Compose. The music directory is mounted read-write into the container at `/music`.
+MP3 Tag Editor — a self-hosted web app for bulk-editing ID3 tags on a music library. FastAPI backend + React/Vite frontend, run in production as two systemd services (see [Deployment](#deployment-systemd)). Docker Compose is an alternative; there the music directory is mounted read-write into the container at `/music`.
+
+## Deployment (systemd)
+
+The live server runs the app directly from a git checkout (`~/mp3-tag-editor`), **not** in Docker. The unit files live only on the server, in `/etc/systemd/system/`.
+
+| Service | Port | Runs | Settings file |
+|---|---|---|---|
+| `mp3tag-backend` | 8000 | `backend/.venv/bin/uvicorn main:app --host 0.0.0.0 --port 8000` | `backend/.env` |
+| `mp3tag-frontend` | 5173 | `npm run dev -- --host 0.0.0.0` | `frontend/.env` |
+
+- Both `.env` files are gitignored, so change them on the server. The services do not read `docker-compose.yml`.
+- For access from other devices, `VITE_API_BASE_URL` in `frontend/.env` must use the server's LAN address (not `localhost`), and `CORS_ORIGINS` in `backend/.env` must include the frontend's LAN URL.
+- Do not run `docker compose up` on the server while the services are running: both use ports 8000 and 5173, so it fails with `address already in use`.
+- The backend runs without `--reload`, so it must be restarted to pick up code changes. Restart a service after editing its `.env`.
+
+Update and restart (from the checkout):
+
+```bash
+git pull origin main
+backend/.venv/bin/pip install -r backend/requirements.txt  # only if requirements.txt changed
+(cd frontend && npm ci)                                    # only if package-lock.json changed
+sudo systemctl restart mp3tag-backend mp3tag-frontend
+```
+
+Status and logs:
+
+```bash
+systemctl status mp3tag-backend mp3tag-frontend
+journalctl -u mp3tag-backend -n 50 --no-pager
+journalctl -u mp3tag-frontend -n 50 --no-pager
+```
 
 ## Development Commands
 
-### Docker (recommended)
+### Docker
 
 ```bash
 MUSIC_DIR=/path/to/music docker compose up
