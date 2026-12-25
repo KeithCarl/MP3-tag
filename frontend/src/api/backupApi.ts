@@ -2,8 +2,9 @@ import { apiClient } from './client';
 
 export interface BackupEntry {
   file_id: string;
-  bak_path: string;
   original_path: string;
+  backup_path: string;
+  backup_exists: boolean;
 }
 
 export const backupApi = {

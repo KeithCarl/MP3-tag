@@ -3,10 +3,13 @@ export type ID3Version = 'id3v1.1' | 'id3v2.3' | 'id3v2.4' | 'none';
 export interface TagData {
   title?: string | null;
   artist?: string | null;
+  album_artist?: string | null;
   album?: string | null;
   year?: string | null;
   genre?: string | null;
   track_number?: string | null;
+  disc_number?: string | null;
+  composer?: string | null;
   comment?: string | null;
   lyrics?: string | null;
 }
@@ -20,6 +23,7 @@ export interface MP3FileInfo {
   bitrate_kbps: number;
   id3_version: ID3Version;
   tags: TagData;
+  has_backup: boolean;
 }
 
 export interface FolderNode {

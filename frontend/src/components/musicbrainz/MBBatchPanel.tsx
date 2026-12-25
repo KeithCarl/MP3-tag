@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useFileStore } from '../../store/fileStore';
 import { useUIStore } from '../../store/uiStore';
 import { musicbrainzApi } from '../../api/musicbrainzApi';
-import { filesApi } from '../../api/filesApi';
+import { refreshFiles } from '../../store/refreshFiles';
 import type { MBRecording } from '../../types/musicbrainz';
 import { LoadingSpinner } from '../common/LoadingSpinner';
 
@@ -14,7 +14,7 @@ interface MatchRow {
 }
 
 export function MBBatchPanel() {
-  const { files, selectedIds, setFiles, scannedPaths } = useFileStore();
+  const { files, selectedIds } = useFileStore();
   const { addToast } = useUIStore();
   const fileIds = [...selectedIds];
   const selectedFiles = files.filter((f) => fileIds.includes(f.file_id));
@@ -66,10 +66,7 @@ export function MBBatchPanel() {
           failed++;
         }
       }
-      if (scannedPaths.length > 0) {
-        const fresh = await filesApi.scan(scannedPaths);
-        setFiles(fresh.files, scannedPaths, fresh.capped);
-      }
+      await refreshFiles(confirmed.map((r) => r.file_id));
       const ok = `Applied MusicBrainz tags to ${confirmed.length - failed} files`;
       addToast(failed > 0 ? `${ok}, ${failed} failed.` : `${ok}!`, failed > 0 ? 'error' : 'success');
     } catch (e) {

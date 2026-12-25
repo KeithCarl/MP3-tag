@@ -17,7 +17,7 @@ export function FolderPathInput({ onSubmit, isLoading }: FolderPathInputProps) {
         onChange={(e) => setPath(e.target.value)}
         onKeyDown={(e) => e.key === 'Enter' && path && onSubmit(path)}
         placeholder="/path/to/music"
-        className="flex-1 bg-gray-700 text-gray-100 rounded px-3 py-2 text-sm border border-gray-600 focus:outline-none focus:border-blue-500"
+        className="flex-1 min-w-0 bg-gray-700 text-gray-100 rounded px-3 py-2 text-sm border border-gray-600 focus:outline-none focus:border-blue-500"
       />
       <button
         disabled={!path || isLoading}

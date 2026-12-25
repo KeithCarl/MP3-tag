@@ -9,10 +9,10 @@ import type { MBRecording, TagDiffResult } from '../../types/musicbrainz';
 import { DryRunDiff } from '../tags/DryRunDiff';
 import { LoadingSpinner } from '../common/LoadingSpinner';
 import { X } from 'lucide-react';
-import { filesApi } from '../../api/filesApi';
+import { refreshFiles } from '../../store/refreshFiles';
 
 export function MBSearchPanel() {
-  const { files, selectedIds, setFiles, scannedPaths } = useFileStore();
+  const { files, selectedIds } = useFileStore();
   const { setPanel, addToast } = useUIStore();
   const { results, loading, error, search } = useMusicBrainz();
 
@@ -46,10 +46,7 @@ export function MBSearchPanel() {
     setApplying(true);
     try {
       await musicbrainzApi.apply({ file_id: fileIds[0], recording_id: pendingRecording.id, backup: true });
-      if (scannedPaths.length > 0) {
-        const fresh = await filesApi.scan(scannedPaths);
-        setFiles(fresh.files, scannedPaths, fresh.capped);
-      }
+      await refreshFiles(fileIds);
       addToast('Tags applied from MusicBrainz!', 'success');
       setPanel(null);
     } catch (e) {

@@ -2,20 +2,22 @@ import { useState, useRef } from 'react';
 import { filesApi, scanStream } from '../../api/filesApi';
 import { useFileStore } from '../../store/fileStore';
 import { useUIStore } from '../../store/uiStore';
+import { useEditStore } from '../../store/editStore';
 import { FolderPathInput } from '../files/FolderPathInput';
 import { FolderTree } from '../files/FolderTree';
 import { FileTable } from '../files/FileTable';
 import { SelectionToolbar } from '../files/SelectionToolbar';
 import { ScanProgressBar } from '../files/ScanProgressBar';
-import { TagEditor } from '../tags/TagEditor';
-import { BatchTagEditor } from '../tags/BatchTagEditor';
+import { TagPanel } from '../tags/TagPanel';
 import { RenamePanel } from '../rename/RenamePanel';
 import { MBSearchPanel } from '../musicbrainz/MBSearchPanel';
 import type { FolderNode, MP3FileInfo } from '../../types/mp3File';
+import { ConfirmModal } from '../common/ConfirmModal';
 import { LoadingSpinner } from '../common/LoadingSpinner';
 
 export function AppShell() {
-  const { setFiles } = useFileStore();
+  const { setFiles, selectedIds } = useFileStore();
+  const { guard, pendingAction, answerGuard } = useEditStore();
   const { activePanel, addToast } = useUIStore();
   const [rootNodes, setRootNodes] = useState<FolderNode[] | null>(null);
   const [rootPath, setRootPath] = useState('');
@@ -46,7 +48,7 @@ export function AppShell() {
     setScanLoading(true);
     setScanCount(0);
     filesBufRef.current = [];
-    setFiles([], paths, false);
+    setFiles([]);
 
     try {
       await scanStream(
@@ -56,10 +58,10 @@ export function AppShell() {
             filesBufRef.current = [...filesBufRef.current, event.file];
             setScanCount(event.scanned);
             if (event.scanned % 50 === 0) {
-              setFiles([...filesBufRef.current], paths, false);
+              setFiles([...filesBufRef.current]);
             }
           } else if (event.type === 'done') {
-            setFiles([...filesBufRef.current], paths, event.capped);
+            setFiles([...filesBufRef.current]);
             if (event.capped) {
               addToast(
                 `Capped at ${event.total.toLocaleString()} files. Select fewer folders to see more.`,
@@ -70,7 +72,7 @@ export function AppShell() {
         },
         abortRef.current.signal,
       );
-      setFiles([...filesBufRef.current], paths, false);
+      setFiles([...filesBufRef.current]);
     } catch (e) {
       if ((e as Error).name !== 'AbortError') {
         addToast(e instanceof Error ? e.message : 'Scan failed', 'error');
@@ -100,7 +102,7 @@ export function AppShell() {
               <FolderTree
                 rootPath={rootPath}
                 rootNodes={rootNodes}
-                onScan={handleScan}
+                onScan={(paths) => guard(() => void handleScan(paths))}
                 isScanning={scanLoading}
               />
             </div>
@@ -114,13 +116,12 @@ export function AppShell() {
       </aside>
 
       {/* Main content */}
-      <main className="flex-1 flex flex-col overflow-hidden">
-        {activePanel && (
+      <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
+        {activePanel && selectedIds.size > 0 && (
           <div className="p-4 border-b border-gray-700 overflow-y-auto max-h-[60vh]">
-            {activePanel === 'tags' && <TagEditor />}
-            {activePanel === 'batch-tags' && <BatchTagEditor />}
             {activePanel === 'rename' && <RenamePanel />}
-            {activePanel === 'musicbrainz' && <MBSearchPanel />}
+            {/* The key resets the search, so a match is never applied to a newly selected file */}
+            {activePanel === 'musicbrainz' && <MBSearchPanel key={[...selectedIds].join()} />}
           </div>
         )}
         <div className="flex-1 overflow-hidden flex flex-col">
@@ -128,6 +129,16 @@ export function AppShell() {
         </div>
         <SelectionToolbar />
       </main>
+      <TagPanel />
+      <ConfirmModal
+        open={pendingAction !== null}
+        title="Discard unsaved changes?"
+        description="You have tag changes that are not saved yet."
+        confirmLabel="Discard"
+        danger
+        onConfirm={() => answerGuard(true)}
+        onCancel={() => answerGuard(false)}
+      />
     </div>
   );
 }

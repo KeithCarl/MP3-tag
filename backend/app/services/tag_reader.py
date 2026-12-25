@@ -1,7 +1,8 @@
 from mutagen.mp3 import MP3
-from mutagen.id3 import ID3, ID3NoHeaderError
+from mutagen.id3 import COMM, ID3, ID3NoHeaderError
 
 from app.models.file_info import TagData, ID3Version
+from app.services.tag_frames import TAG_FRAMES, is_user_comment
 
 
 def read_tags(path: str) -> tuple[TagData, ID3Version]:
@@ -18,22 +19,8 @@ def read_tags(path: str) -> tuple[TagData, ID3Version]:
         else:
             id3_ver = ID3Version.V2_3  # fallback
 
-        # Read USLT lyrics
-        lyrics = None
-        uslt_frames = tags.getall("USLT")
-        if uslt_frames:
-            lyrics = uslt_frames[0].text
-
-        return TagData(
-            title=_str_or_none(tags.get("TIT2")),
-            artist=_str_or_none(tags.get("TPE1")),
-            album=_str_or_none(tags.get("TALB")),
-            year=_str_or_none(tags.get("TDRC")),
-            genre=_str_or_none(tags.get("TCON")),
-            track_number=_str_or_none(tags.get("TRCK")),
-            comment=_get_comment(tags),
-            lyrics=lyrics,
-        ), id3_ver
+        values = {field: _read_frame(tags, cls) for field, cls in TAG_FRAMES.items()}
+        return TagData(**values), id3_ver
 
     except ID3NoHeaderError:
         # Try ID3v1 via mutagen MP3
@@ -59,17 +46,10 @@ def read_audio_info(path: str) -> tuple[float, int]:
         return 0.0, 0
 
 
-def _str_or_none(frame) -> str | None:
-    if frame is None:
-        return None
-    val = str(frame)
-    return val if val else None
-
-
-def _get_comment(tags) -> str | None:
-    comm_frames = tags.getall("COMM")
-    if comm_frames:
-        frame = comm_frames[0]
-        if frame.text:
-            return frame.text[0] if frame.text else None
-    return None
+def _read_frame(tags: ID3, frame_class: type) -> str | None:
+    frames = tags.getall(frame_class.__name__)
+    if frame_class is COMM:
+        frames = [f for f in frames if is_user_comment(f)]
+        # The plain comment, without a description, is the one players show
+        frames.sort(key=lambda f: bool(f.desc))
+    return (str(frames[0]) or None) if frames else None

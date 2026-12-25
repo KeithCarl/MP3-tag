@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 
-const TOKENS = ['artist', 'title', 'album', 'year', 'track', 'genre'];
+const TOKENS = ['artist', 'title', 'album', 'album_artist', 'track', 'disc', 'year', 'genre', 'composer'];
 
 interface TemplateRenameProps {
   pattern: string;

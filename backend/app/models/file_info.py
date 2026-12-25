@@ -12,10 +12,13 @@ class ID3Version(str, Enum):
 class TagData(BaseModel):
     title: str | None = None
     artist: str | None = None
+    album_artist: str | None = None
     album: str | None = None
     year: str | None = None
     genre: str | None = None
     track_number: str | None = None
+    disc_number: str | None = None
+    composer: str | None = None
     comment: str | None = None
     lyrics: str | None = None
 
@@ -29,6 +32,7 @@ class MP3FileInfo(BaseModel):
     bitrate_kbps: int
     id3_version: ID3Version
     tags: TagData
+    has_backup: bool = False
 
 
 class FolderNode(BaseModel):

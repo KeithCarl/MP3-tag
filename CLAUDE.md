@@ -97,6 +97,8 @@ VITE_API_BASE_URL=http://localhost:8000 npm run dev
 
 Key design: **null-means-skip** — `TagData` fields are all `Optional`; a `None` value means "leave existing tag unchanged". Only non-`None` fields that differ are written. An empty string removes the tag.
 
+Tag fields: `app/services/tag_frames.py` maps every `TagData` field to its ID3 frame and drives reading, writing and diffing. To add a field, change it, `TagData`, `types/mp3File.ts` and `FIELDS` in `TagPanel.tsx`.
+
 **Never lose a file:** a `.bak` is created once and never overwritten, so it always holds the original. Renaming refuses to overwrite any file, and moves the `.bak` along. A rename changes the `file_id`; the API returns `new_file_id`.
 
 ID3 version enum: `id3v1.1`, `id3v2.3`, `id3v2.4`, `none`. Default is `id3v2.4`. `id3v1.1` is written alongside a v2.3 tag, never alone.
@@ -105,13 +107,14 @@ Streaming scan: `GET /api/v1/files/scan-stream` returns SSE events (`{type: "fil
 
 ### Frontend (`frontend/src/`)
 
-- **`store/fileStore.ts`** — Zustand store for the scanned file list and multi-selection state
-- **`store/uiStore.ts`** — Zustand store for active panel (`tags | batch-tags | rename | musicbrainz | null`) and toasts
-- **`store/tagStore.ts`** — Zustand store for tag edit state
+- **`store/fileStore.ts`** — Zustand store for the scanned files, filter, sorting and multi-selection. Only visible files can be selected, so files hidden by the filter are never edited. Filter and sort logic is in `store/visibleFiles.ts`
+- **`store/uiStore.ts`** — Zustand store for active panel (`rename | musicbrainz | null`) and toasts
+- **`store/editStore.ts`** — Unsaved tag edits for the selection. Wrap anything that changes the selection in `guard()`, which asks before discarding edits
+- **`store/refreshFiles.ts`** — Re-reads changed files after a write; keeps the selection. Use it instead of a rescan
 - **`api/`** — One module per backend route group. `filesApi.ts` contains both the axios-based methods and the `scanStream` SSE reader (uses raw `fetch` for streaming)
-- **`components/layout/AppShell.tsx`** — Top-level layout: sidebar (folder browse + tree + scan progress), main area (panel + file table + selection toolbar). Panel rendered via `activePanel` from uiStore.
-- **`components/tags/`** — `TagEditor` (single file), `BatchTagEditor` (multi-select), `DryRunDiff`, `ID3VersionSelector`
-- **`components/files/`** — `FolderTree`, `FileTable`, `FileRow`, `SelectionToolbar`, `ScanProgressBar`
+- **`components/layout/AppShell.tsx`** — Top-level layout: sidebar (folder browse + tree + scan progress), main area (rename/MusicBrainz panel via `activePanel` + filter + file table + selection toolbar), tag panel on the right
+- **`components/tags/`** — `TagPanel` (always visible; edits one or many files, `<keep>` where they differ), `TagField`, `DryRunDiff`, `ID3VersionSelector`
+- **`components/files/`** — `FolderTree`, `FileFilter`, `FileTable`, `FileRow`, `SelectionToolbar`, `ScanProgressBar`
 - **`components/rename/`** — Template and regex rename, preview table
 - **`components/musicbrainz/`** — MusicBrainz search + batch apply panel
 
