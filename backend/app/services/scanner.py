@@ -4,6 +4,7 @@ from pathlib import Path
 from app.config import settings
 from app.dependencies import register_file, make_file_id
 from app.models.file_info import MP3FileInfo, FolderNode, ID3Version, TagData
+from app.services.backup_service import backup_exists
 from app.services.tag_reader import read_tags, read_audio_info
 from app.utils.path_guard import validate_path
 
@@ -94,6 +95,7 @@ def _build_file_info(fpath: str) -> MP3FileInfo:
         bitrate_kbps=bitrate,
         id3_version=id3_ver,
         tags=tag_data,
+        has_backup=backup_exists(fpath),
     )
 
 

@@ -29,6 +29,9 @@ def _build_new_name_from_template(template: str, tags: TagData) -> str:
         {
             "artist": tags.artist or "",
             "title": tags.title or "",
+            "album_artist": tags.album_artist or "",
+            "disc": tags.disc_number or "",
+            "composer": tags.composer or "",
             "album": tags.album or "",
             "year": tags.year or "",
             "track": tags.track_number or "",

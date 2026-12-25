@@ -8,14 +8,14 @@ interface ID3VersionSelectorProps {
 
 export function ID3VersionSelector({ value, onChange }: ID3VersionSelectorProps) {
   const options: { label: string; value: ID3VersionOption }[] = [
-    { label: 'ID3v2.4 (recommended)', value: 'id3v2.4' },
+    { label: 'ID3v2.4', value: 'id3v2.4' },
     { label: 'ID3v2.3', value: 'id3v2.3' },
     { label: 'ID3v1.1 + v2.3', value: 'id3v1.1' },
   ];
   return (
     <div>
       <label className="text-xs text-gray-400 mb-1 block">Save as ID3 version:</label>
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-x-3 gap-y-1">
         {options.map((o) => (
           <label key={o.value} className="flex items-center gap-1.5 cursor-pointer text-sm text-gray-200">
             <input type="radio" value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} className="accent-blue-500" />

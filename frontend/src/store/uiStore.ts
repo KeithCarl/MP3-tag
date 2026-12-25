@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-type Panel = 'tags' | 'batch-tags' | 'rename' | 'musicbrainz' | null;
+type Panel = 'rename' | 'musicbrainz' | null;
 
 interface Toast {
   id: string;

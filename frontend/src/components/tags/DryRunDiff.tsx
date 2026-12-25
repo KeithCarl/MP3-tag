@@ -24,7 +24,7 @@ export function DryRunDiff({ diffs }: DryRunDiffProps) {
           {allChanges.map((c, i) => (
             <tr key={i} className="border-t border-gray-700 bg-amber-900/10">
               <td className="px-3 py-1.5 text-gray-400 text-xs max-w-xs truncate">{c.filename}</td>
-              <td className="px-3 py-1.5 text-gray-300 capitalize">{c.field.replace('_', ' ')}</td>
+              <td className="px-3 py-1.5 text-gray-300 capitalize">{c.field.replaceAll('_', ' ')}</td>
               <td className="px-3 py-1.5 text-red-400 line-through">{c.old_value ?? '—'}</td>
               <td className="px-3 py-1.5 text-green-400">{c.new_value ?? '—'}</td>
             </tr>

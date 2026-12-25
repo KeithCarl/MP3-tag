@@ -1,31 +1,10 @@
-from mutagen.id3 import (
-    ID3,
-    ID3NoHeaderError,
-    TIT2,
-    TPE1,
-    TALB,
-    TDRC,
-    TCON,
-    TRCK,
-    COMM,
-    USLT,
-)
+from mutagen.id3 import COMM, ID3, ID3NoHeaderError, USLT
 
 from app.models.file_info import TagData, ID3Version
 from app.models.responses import TagDiffField
 from app.services import tag_reader
 from app.services import backup_service
-
-_FRAMES = {
-    "title": TIT2,
-    "artist": TPE1,
-    "album": TALB,
-    "year": TDRC,
-    "genre": TCON,
-    "track_number": TRCK,
-    "comment": COMM,
-    "lyrics": USLT,
-}
+from app.services.tag_frames import TAG_FRAMES, is_user_comment
 
 
 def compute_diff(current: TagData, new: TagData) -> list[TagDiffField]:
@@ -33,18 +12,8 @@ def compute_diff(current: TagData, new: TagData) -> list[TagDiffField]:
     Compute a diff between current and new tags, only for non-None new fields.
     An empty string means the tag is removed, shown as new_value=None.
     """
-    fields = [
-        "title",
-        "artist",
-        "album",
-        "year",
-        "genre",
-        "track_number",
-        "comment",
-        "lyrics",
-    ]
     diff = []
-    for field in fields:
+    for field in TAG_FRAMES:
         new_val = getattr(new, field)
         if new_val is None:
             # Skip: null means keep existing
@@ -88,9 +57,14 @@ def write_tags(
         tags = ID3()
 
     for change in diff:
-        frame_class = _FRAMES[change.field]
+        frame_class = TAG_FRAMES[change.field]
         frame_id = frame_class.__name__
-        tags.delall(frame_id)
+        keep = [
+            f
+            for f in tags.getall(frame_id)
+            if frame_class is COMM and not is_user_comment(f)
+        ]
+        tags.setall(frame_id, keep)
         if change.new_value is None:
             continue
         if frame_class in (COMM, USLT):

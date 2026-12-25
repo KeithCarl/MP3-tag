@@ -1,60 +1,87 @@
+import { useMemo } from 'react';
 import { create } from 'zustand';
 import type { MP3FileInfo } from '../types/mp3File';
+import { getVisibleFiles } from './visibleFiles';
+import type { SortField, ViewOptions } from './visibleFiles';
 
-interface FileStore {
+interface FileStore extends ViewOptions {
   files: MP3FileInfo[];
+  /** Only ever holds visible files, so files hidden by the filter are never edited. */
   selectedIds: Set<string>;
-  scannedPaths: string[];
-  capped: boolean;
-  setFiles: (files: MP3FileInfo[], paths: string[], capped: boolean) => void;
-  updateFile: (updated: MP3FileInfo) => void;
-  toggleSelect: (id: string) => void;
-  selectAll: () => void;
-  clearSelection: () => void;
-  /** Selects everything between two files, in the order shown on screen. */
-  rangeSelect: (visibleIds: string[], fromId: string, toId: string) => void;
+  /** Where a shift-click range starts. */
+  anchorId: string | null;
+  setFiles: (files: MP3FileInfo[]) => void;
   /** Swaps files for new versions, keyed by old file_id. The id may change. */
   replaceFiles: (updated: Map<string, MP3FileInfo>) => void;
+  setFilter: (filter: string) => void;
+  toggleSort: (field: SortField) => void;
+  selectOnly: (id: string) => void;
+  toggleSelect: (id: string) => void;
+  selectRangeTo: (id: string) => void;
+  selectAll: () => void;
+  clearSelection: () => void;
+}
+
+const visibleIds = (s: FileStore) => getVisibleFiles(s.files, s).map((f) => f.file_id);
+
+function keepVisible(s: FileStore, selectedIds: Set<string>): Set<string> {
+  if (selectedIds.size === 0) return selectedIds;
+  const visible = new Set(visibleIds(s));
+  return new Set([...selectedIds].filter((id) => visible.has(id)));
 }
 
 export const useFileStore = create<FileStore>((set) => ({
   files: [],
   selectedIds: new Set(),
-  scannedPaths: [],
-  capped: false,
+  anchorId: null,
+  filter: '',
+  sortField: 'filename',
+  sortDir: 'asc',
 
-  setFiles: (files, paths, capped) =>
-    set({ files, scannedPaths: paths, capped, selectedIds: new Set() }),
+  setFiles: (files) => set((s) => ({ files, selectedIds: keepVisible({ ...s, files }, s.selectedIds) })),
 
-  updateFile: (updated) =>
-    set((s) => ({ files: s.files.map((f) => (f.file_id === updated.file_id ? updated : f)) })),
+  replaceFiles: (updated) =>
+    set((s) => {
+      const files = s.files.map((f) => updated.get(f.file_id) ?? f);
+      const selected = new Set([...s.selectedIds].map((id) => updated.get(id)?.file_id ?? id));
+      return { files, selectedIds: keepVisible({ ...s, files }, selected) };
+    }),
+
+  setFilter: (filter) => set((s) => ({ filter, selectedIds: keepVisible({ ...s, filter }, s.selectedIds) })),
+
+  toggleSort: (field) =>
+    set((s) => ({
+      sortField: field,
+      sortDir: field === s.sortField && s.sortDir === 'asc' ? 'desc' : 'asc',
+    })),
+
+  selectOnly: (id) => set({ selectedIds: new Set([id]), anchorId: id }),
 
   toggleSelect: (id) =>
     set((s) => {
       const next = new Set(s.selectedIds);
       if (!next.delete(id)) next.add(id);
-      return { selectedIds: next };
+      return { selectedIds: next, anchorId: id };
     }),
 
-  selectAll: () =>
-    set((s) => ({ selectedIds: new Set(s.files.map((f) => f.file_id)) })),
+  selectRangeTo: (id) =>
+    set((s) => {
+      const ids = visibleIds(s);
+      const end = ids.indexOf(id);
+      const anchor = s.anchorId ? ids.indexOf(s.anchorId) : -1;
+      const start = anchor === -1 ? end : anchor;
+      return {
+        selectedIds: new Set(ids.slice(Math.min(start, end), Math.max(start, end) + 1)),
+        anchorId: ids[start],
+      };
+    }),
+
+  selectAll: () => set((s) => ({ selectedIds: new Set(visibleIds(s)) })),
 
   clearSelection: () => set({ selectedIds: new Set() }),
-
-  rangeSelect: (visibleIds, fromId, toId) =>
-    set((s) => {
-      const b = visibleIds.indexOf(toId);
-      const from = visibleIds.indexOf(fromId);
-      const a = from === -1 ? b : from;
-      const [lo, hi] = a < b ? [a, b] : [b, a];
-      const next = new Set(s.selectedIds);
-      for (let i = lo; i <= hi; i++) next.add(visibleIds[i]);
-      return { selectedIds: next };
-    }),
-
-  replaceFiles: (updated) =>
-    set((s) => ({
-      files: s.files.map((f) => updated.get(f.file_id) ?? f),
-      selectedIds: new Set([...s.selectedIds].map((id) => updated.get(id)?.file_id ?? id)),
-    })),
 }));
+
+export function useVisibleFiles(): MP3FileInfo[] {
+  const { files, filter, sortField, sortDir } = useFileStore();
+  return useMemo(() => getVisibleFiles(files, { filter, sortField, sortDir }), [files, filter, sortField, sortDir]);
+}

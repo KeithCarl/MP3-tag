@@ -4,11 +4,8 @@ import type { TagDiffResult } from '../types/musicbrainz';
 
 export type ID3VersionOption = 'id3v1.1' | 'id3v2.3' | 'id3v2.4';
 
-export interface TagWriteRequest {
-  tags: TagData;
-  version: ID3VersionOption;
-  dry_run?: boolean;
-  backup?: boolean;
+export interface TagWriteResult extends TagDiffResult {
+  success: boolean;
 }
 
 export interface BatchTagWriteRequest {
@@ -20,10 +17,7 @@ export interface BatchTagWriteRequest {
 }
 
 export const tagsApi = {
-  writeTags: (fileId: string, req: TagWriteRequest): Promise<TagDiffResult> =>
-    apiClient.put(`/tags/${fileId}`, req).then((r) => r.data),
-
-  batchWrite: (req: BatchTagWriteRequest): Promise<TagDiffResult[]> =>
+  batchWrite: (req: BatchTagWriteRequest): Promise<TagWriteResult[]> =>
     apiClient.post('/tags/batch', req).then((r) => r.data),
 
   preview: (req: BatchTagWriteRequest): Promise<TagDiffResult[]> =>
