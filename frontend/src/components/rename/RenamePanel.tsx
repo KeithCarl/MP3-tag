@@ -5,7 +5,8 @@ import { useUIStore } from '../../store/uiStore';
 import { useRenamePreview } from '../../hooks/useRenamePreview';
 import { renameApi } from '../../api/renameApi';
 import { filesApi } from '../../api/filesApi';
-import { TemplateRename } from './TemplateRename';
+import { NAME_TOKENS } from '../../types/nameTokens';
+import { TemplateInput } from '../common/TemplateInput';
 import { RegexRename } from './RegexRename';
 import { RenamePreviewTable } from './RenamePreviewTable';
 import type { RenameRule } from '../../types/rename';
@@ -70,7 +71,7 @@ export function RenamePanel() {
             </Tabs.Trigger>
           ))}
         </Tabs.List>
-        <Tabs.Content value="template"><TemplateRename pattern={templatePattern} onChange={setTemplatePattern} /></Tabs.Content>
+        <Tabs.Content value="template"><TemplateInput tokens={NAME_TOKENS} pattern={templatePattern} onChange={setTemplatePattern} /></Tabs.Content>
         <Tabs.Content value="regex"><RegexRename pattern={regexPattern} replacement={regexReplacement} onPatternChange={setRegexPattern} onReplacementChange={setRegexReplacement} /></Tabs.Content>
       </Tabs.Root>
       {loading && <div className="flex justify-center"><LoadingSpinner size="sm" /></div>}

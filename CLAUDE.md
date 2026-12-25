@@ -91,8 +91,8 @@ VITE_API_BASE_URL=http://localhost:8000 npm run dev
 - **`app/config.py`** — Pydantic settings from env vars (see `.env.example`)
 - **`app/dependencies.py`** — In-memory file registry: scan populates `{file_id → abs_path}`, all write ops look up paths here. `file_id` = first 16 hex chars of SHA-256 of the path.
 - **`app/utils/path_guard.py`** — Every path is resolved and checked to be under `ALLOWED_ROOT` before any filesystem operation. Never bypass this.
-- **`app/api/`** — One module per feature: `files`, `tags`, `covers`, `rename`, `musicbrainz`, `backup`
-- **`app/services/`** — Business logic: `tag_reader`, `tag_writer` (mutagen), `rename_service`, `musicbrainz_service`, `backup_service`, `cover_service` (embedded pictures), `cover_art_service` (online covers)
+- **`app/api/`** — One module per feature: `files`, `tags`, `covers`, `transform`, `rename`, `musicbrainz`, `backup`
+- **`app/services/`** — Business logic: `tag_reader`, `tag_writer` (mutagen), `rename_service`, `musicbrainz_service`, `backup_service`, `cover_service` (embedded pictures), `cover_art_service` (online covers), `filename_parser` (tags from file names), `actions_service` (case, replace, trim, number)
 - **`app/models/`** — Pydantic models shared across layers: `file_info.py` (core domain), `requests.py`, `responses.py`
 
 Key design: **null-means-skip** — `TagData` fields are all `Optional`; a `None` value means "leave existing tag unchanged". Only non-`None` fields that differ are written. An empty string removes the tag.
@@ -100,6 +100,10 @@ Key design: **null-means-skip** — `TagData` fields are all `Optional`; a `None
 Tag fields: `app/services/tag_frames.py` maps every `TagData` field to its ID3 frame and drives reading, writing and diffing. To add a field, change it, `TagData`, `types/mp3File.ts` and `FIELDS` in `TagPanel.tsx`.
 
 **Never lose a file:** a `.bak` is created once and never overwritten, so it always holds the original. Renaming refuses to overwrite any file, and moves the `.bak` along. A rename changes the `file_id`; the API returns `new_file_id`.
+
+Transforms: `/transform/preview` and `/transform/apply` work out different tags per file. To add a quick action, add a model in `models/transform.py`, handle it in `actions_service.build_transform`, and add a tab in `ActionsPanel.tsx`. Files keep their ID3 version, and unchanged files are not written.
+
+Browsing: `GET /files/tree` without a path opens `ALLOWED_ROOT`.
 
 Covers: `cover_id` in the file info is a fingerprint of the picture, `null` if there is none. Uploads are the raw JPEG/PNG body, max 10 MB, checked by content. Online covers are found through MusicBrainz and downloaded by release ID from coverartarchive.org, so the server needs internet access to both.
 
@@ -110,13 +114,14 @@ Streaming scan: `GET /api/v1/files/scan-stream` returns SSE events (`{type: "fil
 ### Frontend (`frontend/src/`)
 
 - **`store/fileStore.ts`** — Zustand store for the scanned files, filter, sorting and multi-selection. Only visible files can be selected, so files hidden by the filter are never edited. Filter and sort logic is in `store/visibleFiles.ts`
-- **`store/uiStore.ts`** — Zustand store for active panel (`rename | musicbrainz | null`) and toasts
+- **`store/uiStore.ts`** — Zustand store for active panel (`rename | filename-tags | actions | musicbrainz | null`) and toasts
 - **`store/editStore.ts`** — Unsaved tag edits for the selection. Wrap anything that changes the selection in `guard()`, which asks before discarding edits
 - **`store/refreshFiles.ts`** — Re-reads changed files after a write; keeps the selection. Use it instead of a rescan
 - **`api/`** — One module per backend route group. `filesApi.ts` contains both the axios-based methods and the `scanStream` SSE reader (uses raw `fetch` for streaming)
 - **`components/layout/AppShell.tsx`** — Top-level layout: sidebar (folder browse + tree + scan progress), main area (rename/MusicBrainz panel via `activePanel` + filter + file table + selection toolbar), tag panel on the right
 - **`components/tags/`** — `TagPanel` (always visible; edits one or many files, `<keep>` where they differ), `TagField`, `CoverArt`, `CoverSearch`, `DryRunDiff`, `ID3VersionSelector`
 - **`components/files/`** — `FolderTree`, `FileFilter`, `FileTable`, `FileRow`, `SelectionToolbar`, `ScanProgressBar`
+- **`components/transform/`** — `FilenameTagsPanel` and `ActionsPanel`, both built on `TransformPanel` (live preview + apply)
 - **`components/rename/`** — Template and regex rename, preview table
 - **`components/musicbrainz/`** — MusicBrainz search + batch apply panel
 

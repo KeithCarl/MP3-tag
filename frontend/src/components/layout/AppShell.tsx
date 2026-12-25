@@ -8,6 +8,8 @@ import { FolderTree } from '../files/FolderTree';
 import { FileTable } from '../files/FileTable';
 import { SelectionToolbar } from '../files/SelectionToolbar';
 import { ScanProgressBar } from '../files/ScanProgressBar';
+import { ActionsPanel } from '../transform/ActionsPanel';
+import { FilenameTagsPanel } from '../transform/FilenameTagsPanel';
 import { TagPanel } from '../tags/TagPanel';
 import { RenamePanel } from '../rename/RenamePanel';
 import { MBSearchPanel } from '../musicbrainz/MBSearchPanel';
@@ -117,6 +119,8 @@ export function AppShell() {
         {activePanel && selectedIds.size > 0 && (
           <div className="p-4 border-b border-gray-700 overflow-y-auto max-h-[60vh]">
             {activePanel === 'rename' && <RenamePanel />}
+            {activePanel === 'filename-tags' && <FilenameTagsPanel />}
+            {activePanel === 'actions' && <ActionsPanel />}
             {/* The key resets the search, so a match is never applied to a newly selected file */}
             {activePanel === 'musicbrainz' && <MBSearchPanel key={[...selectedIds].join()} />}
           </div>
