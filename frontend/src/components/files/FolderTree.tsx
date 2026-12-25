@@ -5,27 +5,27 @@ import type { FolderNode } from '../../types/mp3File';
 
 interface NodeState {
   checked: boolean;
-  indeterminate: boolean;
   expanded: boolean;
   children: FolderNode[] | null;
   loadingChildren: boolean;
 }
 
 interface FolderTreeProps {
-  rootPath: string;
-  rootNodes: FolderNode[];
+  /** The browsed folder. It is listed too, as it can hold songs itself. */
+  root: FolderNode;
+  folders: FolderNode[];
   onScan: (paths: string[]) => void;
   isScanning?: boolean;
 }
 
-export function FolderTree({ rootNodes, onScan, isScanning }: FolderTreeProps) {
-  const [nodeStates, setNodeStates] = useState<Record<string, NodeState>>(() => {
-    const init: Record<string, NodeState> = {};
-    for (const n of rootNodes) {
-      init[n.path] = { checked: false, indeterminate: false, expanded: false, children: null, loadingChildren: false };
-    }
-    return init;
-  });
+const newState = (): NodeState => ({ checked: false, expanded: false, children: null, loadingChildren: false });
+
+export function FolderTree({ root, folders, onScan, isScanning }: FolderTreeProps) {
+  const rootNodes = [root];
+  const [nodeStates, setNodeStates] = useState<Record<string, NodeState>>(() => ({
+    ...Object.fromEntries(folders.map((n) => [n.path, newState()])),
+    [root.path]: { ...newState(), expanded: true, children: folders },
+  }));
 
   const totalSelected = Object.entries(nodeStates)
     .filter(([, s]) => s.checked)
@@ -52,10 +52,10 @@ export function FolderTree({ rootNodes, onScan, isScanning }: FolderTreeProps) {
     if (!state.expanded && !state.children && node.has_subdirs) {
       setNodeStates((prev) => ({ ...prev, [node.path]: { ...prev[node.path], loadingChildren: true } }));
       try {
-        const children = await filesApi.tree(node.path);
+        const { nodes: children } = await filesApi.tree(node.path);
         const childStates: Record<string, NodeState> = {};
         for (const c of children) {
-          childStates[c.path] = { checked: false, indeterminate: false, expanded: false, children: null, loadingChildren: false };
+          childStates[c.path] = newState();
         }
         setNodeStates((prev) => ({
           ...prev,
@@ -74,9 +74,11 @@ export function FolderTree({ rootNodes, onScan, isScanning }: FolderTreeProps) {
     setNodeStates((prev) => ({ ...prev, [path]: { ...prev[path], checked: !prev[path]?.checked } }));
   }, []);
 
-  const selectedPaths = Object.entries(nodeStates)
-    .filter(([, s]) => s.checked)
-    .map(([p]) => p);
+  const checkedPaths = Object.keys(nodeStates).filter((p) => nodeStates[p].checked);
+  // Scanning includes subfolders, so skip folders inside another checked folder
+  const selectedPaths = checkedPaths.filter(
+    (p) => !checkedPaths.some((parent) => parent !== p && p.startsWith(parent.replace(/\/?$/, '/'))),
+  );
 
   const renderNode = (node: FolderNode, depth = 0) => {
     const state = nodeStates[node.path];
@@ -102,6 +104,7 @@ export function FolderTree({ rootNodes, onScan, isScanning }: FolderTreeProps) {
             type="checkbox"
             checked={state.checked}
             onChange={() => toggleCheck(node.path)}
+            aria-label={`Scan ${node.name}`}
             className="h-4 w-4 rounded border-gray-500 accent-blue-500"
           />
           {state.expanded ? <FolderOpen className="h-4 w-4 text-blue-400" /> : <Folder className="h-4 w-4 text-blue-400" />}

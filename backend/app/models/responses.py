@@ -86,4 +86,5 @@ class BackupInfo(BaseModel):
 
 
 class FolderTreeResponse(BaseModel):
+    root: FolderNode  # the browsed folder itself, which may hold songs too
     nodes: list[FolderNode]

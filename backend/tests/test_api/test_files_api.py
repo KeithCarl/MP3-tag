@@ -138,3 +138,22 @@ def test_scan_nonexistent_path(client, mp3_dir):
     assert response.status_code == 200
     data = response.json()
     assert data["total"] == 0
+
+
+def test_browse_without_path_opens_music_folder(client, allowed_root_override):
+    (allowed_root_override / "Album").mkdir()
+    create_minimal_mp3(allowed_root_override / "loose.mp3")
+    for params in ({}, {"path": ""}, {"path": f" {allowed_root_override} "}):
+        data = client.get("/api/v1/files/tree", params=params).json()
+        assert data["root"]["path"] == str(allowed_root_override)
+        assert data["root"]["mp3_count"] == 1
+        assert [n["name"] for n in data["nodes"]] == ["Album"]
+
+
+def test_browse_problems_are_explained(client, allowed_root_override):
+    song = create_minimal_mp3(allowed_root_override / "a.mp3")
+    cases = {"/": str(allowed_root_override), str(song): "not a folder"}
+    for path, expected in cases.items():
+        resp = client.get("/api/v1/files/tree", params={"path": path})
+        assert resp.status_code in (400, 403)
+        assert expected in resp.json()["detail"]

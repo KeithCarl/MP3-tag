@@ -10,9 +10,9 @@ def validate_path(user_path: str) -> Path:
     try:
         p.relative_to(allowed)
     except ValueError:
-        raise HTTPException(403, "Path outside allowed root")
+        raise HTTPException(403, f"This folder is outside your music folder, {allowed}")
     if not p.exists():
-        raise HTTPException(404, "Path does not exist")
+        raise HTTPException(404, "This folder does not exist")
     return p
 
 
@@ -23,7 +23,7 @@ def validate_path_no_exist_check(user_path: str) -> Path:
     try:
         p.relative_to(allowed)
     except ValueError:
-        raise HTTPException(403, "Path outside allowed root")
+        raise HTTPException(403, f"This folder is outside your music folder, {allowed}")
     return p
 
 

@@ -19,8 +19,7 @@ export function AppShell() {
   const { setFiles, selectedIds } = useFileStore();
   const { guard, pendingAction, answerGuard } = useEditStore();
   const { activePanel, addToast } = useUIStore();
-  const [rootNodes, setRootNodes] = useState<FolderNode[] | null>(null);
-  const [rootPath, setRootPath] = useState('');
+  const [tree, setTree] = useState<{ root: FolderNode; nodes: FolderNode[] } | null>(null);
   const [treeLoading, setTreeLoading] = useState(false);
   const [scanLoading, setScanLoading] = useState(false);
   const [scanCount, setScanCount] = useState(0);
@@ -28,12 +27,10 @@ export function AppShell() {
   const filesBufRef = useRef<MP3FileInfo[]>([]);
 
   const handleBrowse = async (path: string) => {
-    setRootPath(path);
     setTreeLoading(true);
-    setRootNodes(null);
+    setTree(null);
     try {
-      const nodes = await filesApi.tree(path);
-      setRootNodes(nodes);
+      setTree(await filesApi.tree(path));
     } catch (e) {
       addToast(e instanceof Error ? e.message : 'Failed to browse folder', 'error');
     } finally {
@@ -95,13 +92,13 @@ export function AppShell() {
             <LoadingSpinner />
           </div>
         )}
-        {rootNodes !== null && (
+        {tree !== null && (
           <div className="flex-1 overflow-hidden flex flex-col min-h-0">
             <p className="text-xs text-gray-400 mb-2">Select folders to scan:</p>
             <div className="flex-1 overflow-y-auto">
               <FolderTree
-                rootPath={rootPath}
-                rootNodes={rootNodes}
+                root={tree.root}
+                folders={tree.nodes}
                 onScan={(paths) => guard(() => void handleScan(paths))}
                 isScanning={scanLoading}
               />

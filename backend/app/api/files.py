@@ -18,13 +18,13 @@ router = APIRouter()
 
 
 @router.get("/tree", response_model=FolderTreeResponse)
-async def get_folder_tree(
-    path: str = Query(..., description="Absolute path to browse"),
-    depth: int = Query(1, ge=1, le=5),
+def get_folder_tree(
+    path: str = Query("", description="Folder to browse; empty for all music"),
 ):
-    """Return immediate subdirectories with MP3 counts."""
-    nodes = scanner.list_subdirs(path, depth)
-    return FolderTreeResponse(nodes=nodes)
+    """Return a folder and its immediate subdirectories, with MP3 counts."""
+    folder = path.strip() or settings.allowed_root
+    nodes = scanner.list_subdirs(folder)
+    return FolderTreeResponse(root=scanner.describe_folder(folder), nodes=nodes)
 
 
 @router.post("/scan-stream")
