@@ -25,14 +25,13 @@ The live server runs the app directly from a git checkout (`~/mp3-tag-editor`), 
 - Do not run `docker compose up` on the server while the services are running: both use ports 8000 and 5173, so it fails with `address already in use`.
 - The backend runs without `--reload`, so it must be restarted to pick up code changes. Restart a service after editing its `.env`.
 
-Update and restart (from the checkout):
+Update to the latest `main` and restart (on the server, from the checkout):
 
 ```bash
-git pull origin main
-backend/.venv/bin/pip install -r backend/requirements.txt  # only if requirements.txt changed
-(cd frontend && npm ci)                                    # only if package-lock.json changed
-sudo systemctl restart mp3tag-backend mp3tag-frontend
+./deploy.sh
 ```
+
+It stops if tracked files were changed on the server, installs packages only if `requirements.txt` or `package-lock.json` changed since the last successful deploy (recorded in `.git/last-deployed`), restarts both services and checks that they answer. Only merged pull requests are deployed.
 
 Status and logs:
 
