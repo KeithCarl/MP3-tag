@@ -1,10 +1,9 @@
 import { useState, useCallback } from 'react';
-import { ChevronRight, ChevronDown, Folder, FolderOpen, AlertTriangle } from 'lucide-react';
+import { ChevronRight, ChevronDown, Folder, FolderOpen } from 'lucide-react';
 import { filesApi } from '../../api/filesApi';
 import type { FolderNode } from '../../types/mp3File';
 
 interface NodeState {
-  checked: boolean;
   expanded: boolean;
   children: FolderNode[] | null;
   loadingChildren: boolean;
@@ -14,39 +13,24 @@ interface FolderTreeProps {
   /** The browsed folder. It is listed too, as it can hold songs itself. */
   root: FolderNode;
   folders: FolderNode[];
+  /** Shows the songs of these folders instead of the current ones. */
   onScan: (paths: string[]) => void;
-  isScanning?: boolean;
-  /** Folders whose songs are in the list now. */
+  /** Folders whose songs are in the list now, which are the ticked ones. */
   loadedPaths: string[];
 }
 
-const newState = (): NodeState => ({ checked: false, expanded: false, children: null, loadingChildren: false });
+const newState = (): NodeState => ({ expanded: false, children: null, loadingChildren: false });
 
-export function FolderTree({ root, folders, onScan, isScanning, loadedPaths }: FolderTreeProps) {
+/** Whether a folder is somewhere inside another one. */
+const isInside = (path: string, parent: string) =>
+  path !== parent && path.startsWith(parent.replace(/\/?$/, '/'));
+
+export function FolderTree({ root, folders, onScan, loadedPaths }: FolderTreeProps) {
   const rootNodes = [root];
   const [nodeStates, setNodeStates] = useState<Record<string, NodeState>>(() => ({
     ...Object.fromEntries(folders.map((n) => [n.path, newState()])),
     [root.path]: { ...newState(), expanded: true, children: folders },
   }));
-
-  const totalSelected = Object.entries(nodeStates)
-    .filter(([, s]) => s.checked)
-    .reduce((sum, [path]) => {
-      const node = findNode(rootNodes, nodeStates, path);
-      return sum + (node?.mp3_count ?? 0);
-    }, 0);
-
-  function findNode(nodes: FolderNode[], states: Record<string, NodeState>, path: string): FolderNode | null {
-    for (const n of nodes) {
-      if (n.path === path) return n;
-      const children = states[n.path]?.children;
-      if (children) {
-        const found = findNode(children, states, path);
-        if (found) return found;
-      }
-    }
-    return null;
-  }
 
   const toggleExpand = useCallback(async (node: FolderNode) => {
     const state = nodeStates[node.path];
@@ -77,23 +61,24 @@ export function FolderTree({ root, folders, onScan, isScanning, loadedPaths }: F
     if (node.has_subdirs && !nodeStates[node.path]?.expanded) void toggleExpand(node);
   };
 
-  const toggleCheck = useCallback((path: string) => {
-    setNodeStates((prev) => ({ ...prev, [path]: { ...prev[path], checked: !prev[path]?.checked } }));
-  }, []);
+  // Folders loaded before browsing somewhere else can't be unticked here, so leave them out
+  const ticked = loadedPaths.filter((p) => p === root.path || isInside(p, root.path));
 
-  const checkedPaths = Object.keys(nodeStates).filter((p) => nodeStates[p].checked);
-  // Scanning includes subfolders, so skip folders inside another checked folder
-  const selectedPaths = checkedPaths.filter(
-    (p) => !checkedPaths.some((parent) => parent !== p && p.startsWith(parent.replace(/\/?$/, '/'))),
-  );
+  const toggleCheck = (path: string) => {
+    if (ticked.includes(path)) onScan(ticked.filter((p) => p !== path));
+    // Subfolders are included, so they must not be loaded a second time
+    else onScan([...ticked.filter((p) => !isInside(p, path)), path]);
+  };
 
   const renderNode = (node: FolderNode, depth = 0) => {
     const state = nodeStates[node.path];
     if (!state) return null;
+    const included = ticked.some((p) => isInside(node.path, p));
+    const checked = included || ticked.includes(node.path);
     return (
       <div key={node.path}>
         <div
-          className={`flex items-center gap-1 px-2 rounded ${loadedPaths.includes(node.path) ? 'bg-blue-900/50' : 'hover:bg-gray-700'}`}
+          className={`flex items-center gap-1 px-2 rounded ${checked ? 'bg-blue-900/50' : 'hover:bg-gray-700'}`}
           style={{ paddingLeft: `${depth * 16 + 8}px` }}
         >
           <button
@@ -109,10 +94,11 @@ export function FolderTree({ root, folders, onScan, isScanning, loadedPaths }: F
           </button>
           <input
             type="checkbox"
-            checked={state.checked}
+            checked={checked}
+            disabled={included}
             onChange={() => toggleCheck(node.path)}
-            aria-label={`Scan ${node.name}`}
-            title="Tick several folders to load them together"
+            aria-label={`Load ${node.name}`}
+            title={included ? 'Already included in the folder above' : 'Tick several folders to show their songs together'}
             className="h-3.5 w-3.5 rounded border-gray-500 accent-blue-500"
           />
           <button
@@ -136,21 +122,6 @@ export function FolderTree({ root, folders, onScan, isScanning, loadedPaths }: F
     <div className="flex flex-col h-full">
       <div className="flex-1 overflow-y-auto">
         {rootNodes.map((n) => renderNode(n))}
-      </div>
-      <div className="border-t border-gray-700 pt-3 mt-2">
-        {totalSelected > 5000 && (
-          <div className="flex items-center gap-2 text-amber-400 text-xs mb-2">
-            <AlertTriangle className="h-4 w-4" />
-            <span>~{totalSelected.toLocaleString()} files selected — scan may be slow</span>
-          </div>
-        )}
-        <button
-          disabled={selectedPaths.length === 0 || isScanning}
-          onClick={() => onScan(selectedPaths)}
-          className="w-full py-1.5 bg-blue-600 text-white rounded text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
-        >
-          {isScanning ? 'Scanning...' : `Scan Selected (${selectedPaths.length} folder${selectedPaths.length !== 1 ? 's' : ''})`}
-        </button>
       </div>
     </div>
   );
