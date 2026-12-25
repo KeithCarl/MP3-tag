@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState } from 'react';
 import { useFileStore } from '../../store/fileStore';
 import { FileRow } from './FileRow';
 import { ArrowUpDown } from 'lucide-react';
@@ -31,14 +31,14 @@ export function FileTable() {
     return sortDir === 'asc' ? av.localeCompare(bv) : bv.localeCompare(av);
   });
 
-  const handleToggle = useCallback((id: string, shiftKey: boolean) => {
+  const handleToggle = (id: string, shiftKey: boolean) => {
     if (shiftKey && lastSelected) {
-      rangeSelect(lastSelected, id);
+      rangeSelect(sorted.map((f) => f.file_id), lastSelected, id);
     } else {
       toggleSelect(id);
       setLastSelected(id);
     }
-  }, [lastSelected, toggleSelect, rangeSelect]);
+  };
 
   const allSelected = files.length > 0 && files.every((f) => selectedIds.has(f.file_id));
 

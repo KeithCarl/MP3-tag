@@ -98,7 +98,7 @@ def _parse_recording(r: dict) -> MBRecording:
         if media:
             tracks = media[0].get("tracks", [])
             if tracks:
-                track_number = str(tracks[0].get("number", ""))
+                track_number = tracks[0].get("number") or None
 
     return MBRecording(
         id=r.get("id", ""),

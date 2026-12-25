@@ -27,13 +27,13 @@ export function TagEditor() {
 
   useEffect(() => { if (file) setTags({ ...file.tags }); }, [file?.file_id]);
 
-  const setTag = (field: keyof TagData) => (v: string) => setTags((t) => ({ ...t, [field]: v || null }));
+  const setTag = (field: keyof TagData) => (v: string) => setTags((t) => ({ ...t, [field]: v }));
 
   const handlePreview = async () => {
     if (!fileId) return;
     setLoading(true);
     try {
-      const result = await tagsApi.preview({ file_ids: [fileId], tags, id3_version: version, dry_run: true });
+      const result = await tagsApi.preview({ file_ids: [fileId], tags, version, dry_run: true });
       setDiff(result);
     } catch (e) {
       addToast(e instanceof Error ? e.message : 'Preview failed', 'error');
@@ -44,7 +44,7 @@ export function TagEditor() {
     if (!fileId) return;
     setLoading(true);
     try {
-      await tagsApi.writeTags(fileId, { tags, id3_version: version, dry_run: false, backup });
+      await tagsApi.writeTags(fileId, { tags, version, dry_run: false, backup });
       const updated = await filesApi.getInfo(fileId);
       updateFile(updated);
       addToast('Tags saved!', 'success');
@@ -71,7 +71,7 @@ export function TagEditor() {
         <TagField label="Track #" value={tags.track_number ?? ''} onChange={setTag('track_number')} />
       </div>
       <TagField label="Comment" value={tags.comment ?? ''} onChange={setTag('comment')} />
-      {version !== 'id3v1.1' && <LyricsEditor value={tags.lyrics ?? ''} onChange={setTag('lyrics')} />}
+      <LyricsEditor value={tags.lyrics ?? ''} onChange={setTag('lyrics')} />
       <ID3VersionSelector value={version} onChange={setVersion} />
       {diff && <DryRunDiff diffs={diff} />}
       <div className="flex items-center justify-between">

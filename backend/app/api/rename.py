@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException
 from pathlib import Path
 
-from app.dependencies import get_registry
+from app.dependencies import get_registry, register_file, unregister_file
 from app.models.requests import RenamePreviewRequest, RenameApplyRequest
 from app.models.responses import RenamePreviewResponse, RenameApplyResult
 from app.services import rename_service, tag_reader
@@ -45,13 +45,18 @@ async def preview_rename(request: RenamePreviewRequest):
 
 @router.post("/apply", response_model=list[RenameApplyResult])
 async def apply_rename(request: RenameApplyRequest):
-    """Apply renames with optional backup."""
+    """Apply renames and register the files under their new paths."""
     file_tuples = _resolve_files(request.file_ids)
     results = rename_service.apply_renames(
         file_tuples,
         template=request.template,
         regex_match=request.regex_match,
         regex_replace=request.regex_replace,
-        backup=request.backup,
     )
+    for (file_id, old_path, _), result in zip(file_tuples, results):
+        if result.success:
+            unregister_file(file_id)
+            result.new_file_id = register_file(
+                str(Path(old_path).parent / result.new_name)
+            )
     return results

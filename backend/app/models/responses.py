@@ -46,6 +46,7 @@ class RenameApplyResult(BaseModel):
     file_id: str
     old_name: str
     new_name: str
+    new_file_id: str | None = None  # file_id is derived from the path, so it changes
     success: bool
     error: str | None = None
 

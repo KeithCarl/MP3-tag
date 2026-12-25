@@ -47,8 +47,8 @@ def _build_new_name_from_regex(
     stem = Path(basename).stem
     try:
         new_stem = re.sub(regex_match, regex_replace, stem)
-    except re.error:
-        new_stem = stem
+    except (re.error, IndexError) as e:
+        raise ValueError(f"Invalid regex: {e}") from e
     sanitized = _sanitize(new_stem)
     return sanitized.strip()
 
@@ -59,6 +59,47 @@ def _ensure_mp3_extension(name: str) -> str:
     return name
 
 
+def _find_disk_conflict(abs_path: str, new_name: str) -> str | None:
+    """Return why renaming would overwrite something on disk, or None if it is safe."""
+    old_name = os.path.basename(abs_path)
+    if new_name == old_name:
+        return None
+    new_path = str(Path(abs_path).parent / new_name)
+    case_change_only = new_name.lower() == old_name.lower()
+
+    def taken(target: str, source: str) -> bool:
+        if not os.path.lexists(target):
+            return False
+        # On case-insensitive drives "song.mp3" and "Song.mp3" are the same file
+        return not (
+            case_change_only
+            and os.path.exists(source)
+            and os.path.exists(target)
+            and os.path.samefile(target, source)
+        )
+
+    if taken(new_path, abs_path):
+        return "A file with this name already exists"
+    if taken(
+        backup_service.get_backup_path(new_path),
+        backup_service.get_backup_path(abs_path),
+    ):
+        return "A backup of another file with this name already exists"
+    return None
+
+
+def _rename_with_backup(abs_path: str, new_path: str) -> None:
+    """Rename a file and its backup, if any, so the two stay together."""
+    old_backup = backup_service.get_backup_path(abs_path)
+    os.rename(abs_path, new_path)
+    if os.path.exists(old_backup):
+        try:
+            os.rename(old_backup, backup_service.get_backup_path(new_path))
+        except OSError:
+            os.rename(new_path, abs_path)
+            raise
+
+
 def preview_renames(
     file_paths: list[tuple[str, str, TagData]],  # (file_id, abs_path, tags)
     template: str | None,
@@ -67,7 +108,8 @@ def preview_renames(
 ) -> list[RenamePreviewItem]:
     """
     Preview renames for a list of files.
-    Detects conflicts when two files resolve to the same new name in the same directory.
+    Detects conflicts when two files resolve to the same new name in the same directory,
+    or when the new name is already taken on disk.
     """
     items: list[RenamePreviewItem] = []
 
@@ -95,12 +137,14 @@ def preview_renames(
             continue
 
         idx = len(items)
+        disk_conflict = _find_disk_conflict(abs_path, new_name)
         items.append(
             RenamePreviewItem(
                 file_id=file_id,
                 old_name=old_name,
                 new_name=new_name,
-                conflict=False,
+                conflict=disk_conflict is not None,
+                error=disk_conflict,
             )
         )
 
@@ -118,7 +162,12 @@ def preview_renames(
         for name, indices in dir_map.items():
             if len(indices) > 1:
                 for idx in indices:
-                    items[idx] = items[idx].model_copy(update={"conflict": True})
+                    items[idx] = items[idx].model_copy(
+                        update={
+                            "conflict": True,
+                            "error": "Another selected file would get the same name",
+                        }
+                    )
 
     return items
 
@@ -144,9 +193,8 @@ def apply_renames(
     template: str | None,
     regex_match: str | None,
     regex_replace: str | None,
-    backup: bool,
 ) -> list[RenameApplyResult]:
-    """Apply renames, with optional backup before each rename."""
+    """Apply renames. Never overwrites a file; an existing backup is renamed too."""
     # First get preview to detect conflicts
     preview = preview_renames(file_paths, template, regex_match, regex_replace)
     results: list[RenameApplyResult] = []
@@ -166,18 +214,6 @@ def apply_renames(
             )
             continue
 
-        if item.conflict:
-            results.append(
-                RenameApplyResult(
-                    file_id=file_id,
-                    old_name=item.old_name,
-                    new_name=item.new_name,
-                    success=False,
-                    error="Conflict: another file would get the same name",
-                )
-            )
-            continue
-
         if item.old_name == item.new_name:
             results.append(
                 RenameApplyResult(
@@ -190,13 +226,11 @@ def apply_renames(
             continue
 
         try:
-            parent = Path(abs_path).parent
-            new_path = str(parent / item.new_name)
-
-            if backup:
-                backup_service.create_backup(abs_path)
-
-            os.rename(abs_path, new_path)
+            # Check again: an earlier rename in this batch may have taken the name
+            disk_conflict = _find_disk_conflict(abs_path, item.new_name)
+            if disk_conflict:
+                raise FileExistsError(disk_conflict)
+            _rename_with_backup(abs_path, str(Path(abs_path).parent / item.new_name))
 
             results.append(
                 RenameApplyResult(

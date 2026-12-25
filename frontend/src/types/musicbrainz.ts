@@ -1,12 +1,11 @@
 export interface MBRecording {
-  recording_mbid: string;
+  id: string;
   title: string;
-  artist: string;
-  album?: string;
-  year?: string;
-  track_number?: string;
-  release_mbid?: string;
-  score: number;
+  artist: string | null;
+  album: string | null;
+  year: string | null;
+  track_number: string | null;
+  score: number | null;
 }
 
 export interface TagDiffField {
@@ -19,4 +18,5 @@ export interface TagDiffResult {
   file_id: string;
   filename: string;
   diff: TagDiffField[];
+  error?: string | null;
 }

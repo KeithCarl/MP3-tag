@@ -11,8 +11,10 @@ interface FileStore {
   toggleSelect: (id: string) => void;
   selectAll: () => void;
   clearSelection: () => void;
-  rangeSelect: (fromId: string, toId: string) => void;
-  removeFiles: (ids: string[]) => void;
+  /** Selects everything between two files, in the order shown on screen. */
+  rangeSelect: (visibleIds: string[], fromId: string, toId: string) => void;
+  /** Swaps files for new versions, keyed by old file_id. The id may change. */
+  replaceFiles: (updated: Map<string, MP3FileInfo>) => void;
 }
 
 export const useFileStore = create<FileStore>((set) => ({
@@ -30,7 +32,7 @@ export const useFileStore = create<FileStore>((set) => ({
   toggleSelect: (id) =>
     set((s) => {
       const next = new Set(s.selectedIds);
-      next.has(id) ? next.delete(id) : next.add(id);
+      if (!next.delete(id)) next.add(id);
       return { selectedIds: next };
     }),
 
@@ -39,20 +41,20 @@ export const useFileStore = create<FileStore>((set) => ({
 
   clearSelection: () => set({ selectedIds: new Set() }),
 
-  rangeSelect: (fromId, toId) =>
+  rangeSelect: (visibleIds, fromId, toId) =>
     set((s) => {
-      const ids = s.files.map((f) => f.file_id);
-      const a = ids.indexOf(fromId);
-      const b = ids.indexOf(toId);
+      const b = visibleIds.indexOf(toId);
+      const from = visibleIds.indexOf(fromId);
+      const a = from === -1 ? b : from;
       const [lo, hi] = a < b ? [a, b] : [b, a];
       const next = new Set(s.selectedIds);
-      for (let i = lo; i <= hi; i++) next.add(ids[i]);
+      for (let i = lo; i <= hi; i++) next.add(visibleIds[i]);
       return { selectedIds: next };
     }),
 
-  removeFiles: (ids) =>
+  replaceFiles: (updated) =>
     set((s) => ({
-      files: s.files.filter((f) => !ids.includes(f.file_id)),
-      selectedIds: new Set([...s.selectedIds].filter((id) => !ids.includes(id))),
+      files: s.files.map((f) => updated.get(f.file_id) ?? f),
+      selectedIds: new Set([...s.selectedIds].map((id) => updated.get(id)?.file_id ?? id)),
     })),
 }));

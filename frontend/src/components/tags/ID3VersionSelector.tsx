@@ -10,7 +10,7 @@ export function ID3VersionSelector({ value, onChange }: ID3VersionSelectorProps)
   const options: { label: string; value: ID3VersionOption }[] = [
     { label: 'ID3v2.4 (recommended)', value: 'id3v2.4' },
     { label: 'ID3v2.3', value: 'id3v2.3' },
-    { label: 'ID3v1.1 (lossy)', value: 'id3v1.1' },
+    { label: 'ID3v1.1 + v2.3', value: 'id3v1.1' },
   ];
   return (
     <div>
@@ -26,7 +26,7 @@ export function ID3VersionSelector({ value, onChange }: ID3VersionSelectorProps)
       {value === 'id3v1.1' && (
         <div className="mt-2 flex items-center gap-2 text-amber-400 text-xs bg-amber-900/20 rounded px-3 py-2">
           <AlertTriangle className="h-4 w-4 flex-shrink-0" />
-          ID3v1.1 is lossy: text truncated to 30 chars, lyrics not supported.
+          Adds an ID3v1.1 tag for very old players, next to a full ID3v2.3 tag. The v1.1 copy is cut to 30 characters.
         </div>
       )}
     </div>

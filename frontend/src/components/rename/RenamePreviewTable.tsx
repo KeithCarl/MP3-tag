@@ -13,10 +13,10 @@ export function RenamePreviewTable({ previews }: { previews: RenamePreviewItem[]
         </thead>
         <tbody>
           {previews.map((p) => (
-            <tr key={p.file_id} className={`border-t border-gray-700 ${p.conflict ? 'bg-red-900/20' : ''}`}>
+            <tr key={p.file_id} className={`border-t border-gray-700 ${p.error ? 'bg-red-900/20' : ''}`}>
               <td className="px-3 py-1.5 text-gray-400 text-xs">{p.old_name}</td>
-              <td className={`px-3 py-1.5 text-xs ${p.conflict ? 'text-red-400' : 'text-green-400'}`}>
-                {p.new_name}{p.conflict && ' ⚠ conflict'}
+              <td className={`px-3 py-1.5 text-xs ${p.error ? 'text-red-400' : 'text-green-400'}`}>
+                {p.new_name}{p.error && ` ⚠ ${p.error}`}
               </td>
             </tr>
           ))}
