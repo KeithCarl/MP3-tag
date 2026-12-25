@@ -90,7 +90,7 @@ VITE_API_BASE_URL=http://localhost:8000 npm run dev
 - **`app/config.py`** — Pydantic settings from env vars (see `.env.example`)
 - **`app/dependencies.py`** — In-memory file registry: scan populates `{file_id → abs_path}`, all write ops look up paths here. `file_id` = first 16 hex chars of SHA-256 of the path.
 - **`app/utils/path_guard.py`** — Every path is resolved and checked to be under `ALLOWED_ROOT` before any filesystem operation. Never bypass this.
-- **`app/api/`** — One module per feature: `files`, `tags`, `covers`, `transform`, `rename`, `musicbrainz`, `backup`
+- **`app/api/`** — One module per feature: `files`, `tags`, `covers`, `audio`, `transform`, `rename`, `musicbrainz`, `backup`
 - **`app/services/`** — Business logic: `tag_reader`, `tag_writer` (mutagen), `rename_service`, `musicbrainz_service`, `backup_service`, `cover_service` (embedded pictures), `cover_art_service` (online covers), `filename_parser` (tags from file names), `actions_service` (case, replace, trim, number)
 - **`app/models/`** — Pydantic models shared across layers: `file_info.py` (core domain), `requests.py`, `responses.py`
 
@@ -106,6 +106,8 @@ Browsing: `GET /files/tree` without a path opens `ALLOWED_ROOT`.
 
 Covers: `cover_id` in the file info is a fingerprint of the picture, `null` if there is none. Uploads are the raw JPEG/PNG body, max 10 MB, checked by content. Online covers are found through MusicBrainz and downloaded by release ID from coverartarchive.org, so the server needs internet access to both.
 
+Playing: `GET /audio/{file_id}` sends the file, or the byte range the browser asks for.
+
 ID3 version enum: `id3v1.1`, `id3v2.3`, `id3v2.4`, `none`. Default is `id3v2.4`. `id3v1.1` is written alongside a v2.3 tag, never alone.
 
 Streaming scan: `POST /api/v1/files/scan-stream` returns SSE events (`{type: "file", ...}` and `{type: "done", ...}`). Files are read 8 at a time in threads, as music may be on a slow network drive; the frontend shows them as they arrive. Max depth 5, max files 5000 (configurable).
@@ -115,12 +117,14 @@ Streaming scan: `POST /api/v1/files/scan-stream` returns SSE events (`{type: "fi
 - **`store/fileStore.ts`** — Zustand store for the scanned files, filter, sorting and multi-selection. Only visible files can be selected, so files hidden by the filter are never edited. Filter and sort logic is in `store/visibleFiles.ts`
 - **`store/uiStore.ts`** — Zustand store for active panel (`rename | filename-tags | actions | musicbrainz | null`) and toasts
 - **`store/editStore.ts`** — Unsaved tag edits for the selection. Wrap anything that changes the selection in `guard()`, which asks before discarding edits
+- **`store/playerStore.ts`** — Music player around one `<audio>` element that lives outside React. `replaceFiles` tells it when files were edited or renamed, so the playing song is reloaded at the same position
 - **`store/refreshFiles.ts`** — Re-reads changed files after a write; keeps the selection. Use it instead of a rescan
 - **`api/`** — One module per backend route group. `filesApi.ts` contains both the axios-based methods and the `scanStream` SSE reader (uses raw `fetch` for streaming)
 - **`components/layout/AppShell.tsx`** — Top-level layout: sidebar (folder browse + tree + scan progress), main area (rename/MusicBrainz panel via `activePanel` + filter + file table + selection toolbar), tag panel on the right
 - **`components/tags/`** — `TagPanel` (always visible; edits one or many files, `<keep>` where they differ), `TagField`, `CoverArt`, `CoverSearch`, `DryRunDiff`, `ID3VersionSelector`
 - **`components/files/`** — `FolderTree` (ticked folders are the loaded ones; ticking adds a folder, clicking its name shows only that one), `FileFilter`, `FileTable`, `FileRow`, `SelectionToolbar`, `ScanProgressBar`
 - **`components/transform/`** — `FilenameTagsPanel` and `ActionsPanel`, both built on `TransformPanel` (live preview + apply)
+- **`components/player/`** — `PlayerBar`, shown at the bottom while a song is in the player
 - **`components/rename/`** — Template and regex rename, preview table
 - **`components/musicbrainz/`** — MusicBrainz search + batch apply panel
 
