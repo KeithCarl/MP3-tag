@@ -14,7 +14,11 @@ apiClient.interceptors.response.use(
         new Error(`Cannot connect to backend at ${BASE_URL}. Is the server running?`),
       );
     }
-    const msg = err.response?.data?.detail ?? err.message ?? 'Unknown error';
+    const detail = err.response?.data?.detail;
+    // For invalid input, FastAPI sends a list of problems
+    const msg = Array.isArray(detail)
+      ? detail.map((d) => d.msg).join('. ')
+      : detail ?? err.message ?? 'Unknown error';
     return Promise.reject(new Error(String(msg)));
   }
 );

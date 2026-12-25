@@ -8,6 +8,8 @@ import { FolderTree } from '../files/FolderTree';
 import { FileTable } from '../files/FileTable';
 import { SelectionToolbar } from '../files/SelectionToolbar';
 import { ScanProgressBar } from '../files/ScanProgressBar';
+import { ActionsPanel } from '../transform/ActionsPanel';
+import { FilenameTagsPanel } from '../transform/FilenameTagsPanel';
 import { TagPanel } from '../tags/TagPanel';
 import { RenamePanel } from '../rename/RenamePanel';
 import { MBSearchPanel } from '../musicbrainz/MBSearchPanel';
@@ -19,21 +21,19 @@ export function AppShell() {
   const { setFiles, selectedIds } = useFileStore();
   const { guard, pendingAction, answerGuard } = useEditStore();
   const { activePanel, addToast } = useUIStore();
-  const [rootNodes, setRootNodes] = useState<FolderNode[] | null>(null);
-  const [rootPath, setRootPath] = useState('');
+  const [tree, setTree] = useState<{ root: FolderNode; nodes: FolderNode[] } | null>(null);
   const [treeLoading, setTreeLoading] = useState(false);
   const [scanLoading, setScanLoading] = useState(false);
+  const [loadedPaths, setLoadedPaths] = useState<string[]>([]);
   const [scanCount, setScanCount] = useState(0);
   const abortRef = useRef<AbortController | null>(null);
   const filesBufRef = useRef<MP3FileInfo[]>([]);
 
   const handleBrowse = async (path: string) => {
-    setRootPath(path);
     setTreeLoading(true);
-    setRootNodes(null);
+    setTree(null);
     try {
-      const nodes = await filesApi.tree(path);
-      setRootNodes(nodes);
+      setTree(await filesApi.tree(path));
     } catch (e) {
       addToast(e instanceof Error ? e.message : 'Failed to browse folder', 'error');
     } finally {
@@ -43,10 +43,12 @@ export function AppShell() {
 
   const handleScan = async (paths: string[]) => {
     abortRef.current?.abort();
-    abortRef.current = new AbortController();
+    const controller = new AbortController();
+    abortRef.current = controller;
 
     setScanLoading(true);
     setScanCount(0);
+    setLoadedPaths(paths);
     filesBufRef.current = [];
     setFiles([]);
 
@@ -70,7 +72,7 @@ export function AppShell() {
             }
           }
         },
-        abortRef.current.signal,
+        controller.signal,
       );
       setFiles([...filesBufRef.current]);
     } catch (e) {
@@ -78,7 +80,8 @@ export function AppShell() {
         addToast(e instanceof Error ? e.message : 'Scan failed', 'error');
       }
     } finally {
-      setScanLoading(false);
+      // A newer scan may have replaced this one
+      if (abortRef.current === controller) setScanLoading(false);
     }
   };
 
@@ -95,15 +98,16 @@ export function AppShell() {
             <LoadingSpinner />
           </div>
         )}
-        {rootNodes !== null && (
+        {tree !== null && (
           <div className="flex-1 overflow-hidden flex flex-col min-h-0">
-            <p className="text-xs text-gray-400 mb-2">Select folders to scan:</p>
+            <p className="text-xs text-gray-400 mb-2">Click a folder to show its songs, or tick several:</p>
             <div className="flex-1 overflow-y-auto">
               <FolderTree
-                rootPath={rootPath}
-                rootNodes={rootNodes}
+                root={tree.root}
+                folders={tree.nodes}
                 onScan={(paths) => guard(() => void handleScan(paths))}
                 isScanning={scanLoading}
+                loadedPaths={loadedPaths}
               />
             </div>
             {scanLoading && (
@@ -120,6 +124,8 @@ export function AppShell() {
         {activePanel && selectedIds.size > 0 && (
           <div className="p-4 border-b border-gray-700 overflow-y-auto max-h-[60vh]">
             {activePanel === 'rename' && <RenamePanel />}
+            {activePanel === 'filename-tags' && <FilenameTagsPanel />}
+            {activePanel === 'actions' && <ActionsPanel />}
             {/* The key resets the search, so a match is never applied to a newly selected file */}
             {activePanel === 'musicbrainz' && <MBSearchPanel key={[...selectedIds].join()} />}
           </div>

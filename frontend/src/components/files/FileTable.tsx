@@ -39,7 +39,7 @@ export function FileTable() {
   }, [guard]);
 
   if (files.length === 0) {
-    return <div className="text-center text-gray-500 py-16">No files loaded. Scan a folder to begin.</div>;
+    return <div className="text-center text-gray-500 py-16">No songs to show. Click a folder on the left to load its songs.</div>;
   }
 
   const allSelected = visible.length > 0 && selectedIds.size === visible.length;

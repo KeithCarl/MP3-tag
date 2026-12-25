@@ -46,8 +46,9 @@ export async function scanStream(
 }
 
 export const filesApi = {
-  tree: (path: string, depth = 1): Promise<FolderNode[]> =>
-    apiClient.get('/files/tree', { params: { path, depth } }).then((r) => r.data.nodes ?? r.data),
+  /** Without a path, this opens the music folder set on the server. */
+  tree: (path = ''): Promise<{ root: FolderNode; nodes: FolderNode[] }> =>
+    apiClient.get('/files/tree', { params: { path } }).then((r) => r.data),
 
   scan: (paths: string[], limit?: number): Promise<ScanResponse> =>
     apiClient.post('/files/scan', { paths, limit }).then((r) => r.data),

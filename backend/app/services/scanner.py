@@ -1,6 +1,8 @@
 import os
 from pathlib import Path
 
+from fastapi import HTTPException
+
 from app.config import settings
 from app.dependencies import register_file, make_file_id
 from app.models.file_info import MP3FileInfo, FolderNode, ID3Version, TagData
@@ -102,53 +104,44 @@ def _build_file_info(fpath: str) -> MP3FileInfo:
     )
 
 
-def list_subdirs(path: str, depth: int = 1) -> list[FolderNode]:
+def _folder_node(folder: Path) -> FolderNode:
+    """Count the MP3s directly in a folder and check for subfolders."""
+    mp3_count = 0
+    has_subdirs = False
+    try:
+        # One pass with scandir: much faster than separate calls on network drives
+        with os.scandir(folder) as entries:
+            for entry in entries:
+                if entry.is_dir():
+                    has_subdirs = True
+                elif entry.name.lower().endswith(".mp3"):
+                    mp3_count += 1
+    except OSError:
+        pass
+    return FolderNode(
+        name=folder.name or str(folder),
+        path=str(folder),
+        mp3_count=mp3_count,
+        has_subdirs=has_subdirs,
+    )
+
+
+def describe_folder(path: str) -> FolderNode:
+    """Describe one folder. Raises HTTPException like list_subdirs."""
+    return _folder_node(validate_path(path))
+
+
+def list_subdirs(path: str) -> list[FolderNode]:
     """
     Return immediate subdirectories with MP3 counts.
-    FolderNode.path is relative to ALLOWED_ROOT for display.
     Raises HTTPException if path is outside allowed root or does not exist.
     """
     # Let HTTPException propagate to the API layer
     validated = validate_path(path)
-
-    allowed_root = Path(settings.allowed_root).resolve()
-    nodes: list[FolderNode] = []
-
+    if not validated.is_dir():
+        raise HTTPException(400, "This is a file, not a folder")
     try:
-        entries = list(validated.iterdir())
+        folders = [entry for entry in validated.iterdir() if entry.is_dir()]
     except PermissionError:
-        return []
-
-    for entry in sorted(entries, key=lambda e: e.name):
-        if not entry.is_dir():
-            continue
-
-        # Count MP3s directly in this dir (non-recursive)
-        mp3_count = 0
-        try:
-            for f in entry.iterdir():
-                if f.is_file() and f.name.lower().endswith(".mp3"):
-                    mp3_count += 1
-        except PermissionError:
-            pass
-
-        # Check if it has subdirs
-        has_subdirs = False
-        try:
-            for f in entry.iterdir():
-                if f.is_dir():
-                    has_subdirs = True
-                    break
-        except PermissionError:
-            pass
-
-        nodes.append(
-            FolderNode(
-                name=entry.name,
-                path=str(entry),
-                mp3_count=mp3_count,
-                has_subdirs=has_subdirs,
-            )
-        )
-
-    return nodes
+        raise HTTPException(403, "The app is not allowed to read this folder")
+    return [_folder_node(f) for f in sorted(folders, key=lambda f: f.name.lower())]

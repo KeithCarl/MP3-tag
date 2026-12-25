@@ -6,6 +6,7 @@ from typing import Any
 from app.models.file_info import TagData
 from app.models.responses import RenamePreviewItem, RenameApplyResult
 from app.services import backup_service
+from app.services.filename_parser import TOKENS
 
 # Characters illegal in filenames
 _ILLEGAL_CHARS = re.compile(r'[/\\:*?"<>|]')
@@ -26,17 +27,7 @@ def _sanitize(name: str) -> str:
 def _build_new_name_from_template(template: str, tags: TagData) -> str:
     """Apply template tokens to produce a new base filename (without .mp3)."""
     mapping = _SafeMapping(
-        {
-            "artist": tags.artist or "",
-            "title": tags.title or "",
-            "album_artist": tags.album_artist or "",
-            "disc": tags.disc_number or "",
-            "composer": tags.composer or "",
-            "album": tags.album or "",
-            "year": tags.year or "",
-            "track": tags.track_number or "",
-            "genre": tags.genre or "",
-        }
+        {token: getattr(tags, field) or "" for token, field in TOKENS.items()}
     )
     raw = template.format_map(mapping)
     sanitized = _sanitize(raw)
