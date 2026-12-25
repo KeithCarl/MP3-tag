@@ -1,6 +1,6 @@
 import asyncio
 import json
-import os
+from itertools import islice
 
 from fastapi import APIRouter, Query, HTTPException
 from fastapi.responses import StreamingResponse
@@ -15,6 +15,8 @@ from app.services import scanner
 from app.utils.path_guard import validate_path
 
 router = APIRouter()
+
+READ_AT_ONCE = 8
 
 
 @router.get("/tree", response_model=FolderTreeResponse)
@@ -31,45 +33,47 @@ def get_folder_tree(
 async def scan_files_stream(request: ScanRequest):
     """Stream scan progress as Server-Sent Events. Each event is a JSON line."""
     max_files = request.limit or settings.max_scan_files
-    loop = asyncio.get_event_loop()
+    # Report a folder that can't be opened, instead of an empty list
+    for path in request.paths:
+        validate_path(path)
+
+    async def read(fpath: str) -> MP3FileInfo | None:
+        try:
+            return await asyncio.to_thread(scanner._build_file_info, fpath)
+        except Exception:
+            return None
 
     async def generate():
         scanned = 0
+        skipped = 0
+        paths = scanner.iter_mp3_paths(request.paths, settings.max_scan_depth)
         capped = False
-
-        for base_path in request.paths:
-            try:
-                validated = validate_path(base_path)
-            except Exception:
-                continue
-
-            base_str = str(validated)
-            base_depth = base_str.rstrip(os.sep).count(os.sep)
-
-            for root, dirs, files in os.walk(base_str):
-                current_depth = root.rstrip(os.sep).count(os.sep) - base_depth
-                if current_depth >= settings.max_scan_depth:
-                    dirs.clear()
+        while True:
+            # Threads keep the app responsive on slow drives, and reading a few
+            # files at a time makes network drives much faster.
+            chunk = await asyncio.to_thread(lambda: list(islice(paths, READ_AT_ONCE)))
+            if not chunk:
+                break
+            left = max_files - scanned
+            if len(chunk) > left:
+                capped = True
+                chunk = chunk[:left]
+            for info in await asyncio.gather(*(read(p) for p in chunk)):
+                if info is None:
+                    skipped += 1
                     continue
-                dirs.sort()
-
-                for fname in sorted(files):
-                    if not fname.lower().endswith(".mp3"):
-                        continue
-                    if scanned >= max_files:
-                        capped = True
-                        yield f"data: {json.dumps({'type': 'done', 'total': scanned, 'capped': True})}\n\n"
-                        return
-
-                    fpath = os.path.join(root, fname)
-                    try:
-                        info = await loop.run_in_executor(None, scanner._build_file_info, fpath)
-                        scanned += 1
-                        yield f"data: {json.dumps({'type': 'file', 'scanned': scanned, 'file': info.model_dump()})}\n\n"
-                    except Exception:
-                        continue
-
-        yield f"data: {json.dumps({'type': 'done', 'total': scanned, 'capped': capped})}\n\n"
+                scanned += 1
+                event = {"type": "file", "scanned": scanned, "file": info.model_dump()}
+                yield f"data: {json.dumps(event)}\n\n"
+            if capped:
+                break
+        done = {
+            "type": "done",
+            "total": scanned,
+            "capped": capped,
+            "skipped": skipped,
+        }
+        yield f"data: {json.dumps(done)}\n\n"
 
     return StreamingResponse(
         generate(),

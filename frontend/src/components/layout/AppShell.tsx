@@ -51,6 +51,7 @@ export function AppShell() {
     setLoadedPaths(paths);
     filesBufRef.current = [];
     setFiles([]);
+    let lastShown = 0;
 
     try {
       await scanStream(
@@ -59,11 +60,16 @@ export function AppShell() {
           if (event.type === 'file') {
             filesBufRef.current = [...filesBufRef.current, event.file];
             setScanCount(event.scanned);
-            if (event.scanned % 50 === 0) {
+            // Show songs as they come in, but not so often that big scans get slow
+            if (Date.now() - lastShown > 300) {
               setFiles([...filesBufRef.current]);
+              lastShown = Date.now();
             }
           } else if (event.type === 'done') {
             setFiles([...filesBufRef.current]);
+            if (event.skipped > 0) {
+              addToast(`${event.skipped} file${event.skipped !== 1 ? 's' : ''} could not be read`, 'error');
+            }
             if (event.capped) {
               addToast(
                 `Capped at ${event.total.toLocaleString()} files. Select fewer folders to see more.`,
@@ -84,6 +90,11 @@ export function AppShell() {
       if (abortRef.current === controller) setScanLoading(false);
     }
   };
+
+  let emptyMessage = 'Click a folder on the left to load its songs.';
+  if (tree === null) emptyMessage = 'Click Browse to see your music folders.';
+  else if (scanLoading) emptyMessage = 'Loading songs...';
+  else if (loadedPaths.length > 0) emptyMessage = 'No MP3 files in this folder. Other formats, such as FLAC and M4A, are not supported.';
 
   return (
     <div className="flex h-screen bg-gray-900 text-gray-100">
@@ -131,7 +142,7 @@ export function AppShell() {
           </div>
         )}
         <div className="flex-1 overflow-hidden flex flex-col">
-          <FileTable />
+          <FileTable emptyMessage={emptyMessage} />
         </div>
         <SelectionToolbar />
       </main>

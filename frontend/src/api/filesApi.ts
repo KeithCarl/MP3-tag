@@ -5,7 +5,7 @@ const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000';
 
 export type ScanEvent =
   | { type: 'file'; scanned: number; file: MP3FileInfo }
-  | { type: 'done'; total: number; capped: boolean };
+  | { type: 'done'; total: number; capped: boolean; skipped: number };
 
 export async function scanStream(
   paths: string[],
@@ -26,7 +26,10 @@ export async function scanStream(
     }
     throw e;
   }
-  if (!resp.ok) throw new Error(`Scan failed: ${resp.status}`);
+  if (!resp.ok) {
+    const detail = await resp.json().then((r) => r.detail, () => null);
+    throw new Error(typeof detail === 'string' ? detail : `Could not load songs (error ${resp.status})`);
+  }
   const reader = resp.body!.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
