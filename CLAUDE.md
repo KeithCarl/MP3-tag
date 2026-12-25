@@ -119,7 +119,7 @@ Streaming scan: `POST /api/v1/files/scan-stream` returns SSE events (`{type: "fi
 - **`api/`** — One module per backend route group. `filesApi.ts` contains both the axios-based methods and the `scanStream` SSE reader (uses raw `fetch` for streaming)
 - **`components/layout/AppShell.tsx`** — Top-level layout: sidebar (folder browse + tree + scan progress), main area (rename/MusicBrainz panel via `activePanel` + filter + file table + selection toolbar), tag panel on the right
 - **`components/tags/`** — `TagPanel` (always visible; edits one or many files, `<keep>` where they differ), `TagField`, `CoverArt`, `CoverSearch`, `DryRunDiff`, `ID3VersionSelector`
-- **`components/files/`** — `FolderTree`, `FileFilter`, `FileTable`, `FileRow`, `SelectionToolbar`, `ScanProgressBar`
+- **`components/files/`** — `FolderTree` (ticked folders are the loaded ones; ticking adds a folder, clicking its name shows only that one), `FileFilter`, `FileTable`, `FileRow`, `SelectionToolbar`, `ScanProgressBar`
 - **`components/transform/`** — `FilenameTagsPanel` and `ActionsPanel`, both built on `TransformPanel` (live preview + apply)
 - **`components/rename/`** — Template and regex rename, preview table
 - **`components/musicbrainz/`** — MusicBrainz search + batch apply panel

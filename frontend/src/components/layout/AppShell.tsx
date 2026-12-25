@@ -42,6 +42,7 @@ export function AppShell() {
   };
 
   const handleScan = async (paths: string[]) => {
+    // Stops loading the folders that were chosen before
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -51,6 +52,10 @@ export function AppShell() {
     setLoadedPaths(paths);
     filesBufRef.current = [];
     setFiles([]);
+    if (paths.length === 0) {
+      setScanLoading(false);
+      return;
+    }
     let lastShown = 0;
 
     try {
@@ -111,13 +116,12 @@ export function AppShell() {
         )}
         {tree !== null && (
           <div className="flex-1 overflow-hidden flex flex-col min-h-0">
-            <p className="text-xs text-gray-400 mb-2">Click a folder to show its songs, or tick several:</p>
+            <p className="text-xs text-gray-400 mb-2">Click a folder to show its songs, or tick several.</p>
             <div className="flex-1 overflow-y-auto">
               <FolderTree
                 root={tree.root}
                 folders={tree.nodes}
                 onScan={(paths) => guard(() => void handleScan(paths))}
-                isScanning={scanLoading}
                 loadedPaths={loadedPaths}
               />
             </div>
