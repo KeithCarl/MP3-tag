@@ -1,4 +1,6 @@
 """Tests for files API endpoints."""
+import json
+
 import pytest
 from pathlib import Path
 from fastapi.testclient import TestClient
@@ -157,3 +159,32 @@ def test_browse_problems_are_explained(client, allowed_root_override):
         resp = client.get("/api/v1/files/tree", params={"path": path})
         assert resp.status_code in (400, 403)
         assert expected in resp.json()["detail"]
+
+
+def stream_events(client, **body):
+    resp = client.post("/api/v1/files/scan-stream", json=body)
+    assert resp.status_code == 200
+    return [json.loads(part[6:]) for part in resp.text.strip().split("\n\n")]
+
+
+def test_scan_stream_order_and_limit(client, allowed_root_override):
+    for i in range(20):
+        create_minimal_mp3(allowed_root_override / f"{i:02}.mp3")
+    root = str(allowed_root_override)
+
+    *files, done = stream_events(client, paths=[root])
+    assert [f["file"]["filename"] for f in files] == [f"{i:02}.mp3" for i in range(20)]
+    assert done == {"type": "done", "total": 20, "capped": False, "skipped": 0}
+
+    for limit, capped in ((20, False), (16, True), (3, True)):
+        *files, done = stream_events(client, paths=[root], limit=limit)
+        assert (len(files), done["capped"]) == (limit, capped)
+
+
+def test_scan_stream_reports_problems(client, allowed_root_override):
+    (allowed_root_override / "broken.mp3").symlink_to("missing")
+    *files, done = stream_events(client, paths=[str(allowed_root_override)])
+    assert (files, done["skipped"]) == ([], 1)
+
+    resp = client.post("/api/v1/files/scan-stream", json={"paths": ["/"]})
+    assert resp.status_code == 403

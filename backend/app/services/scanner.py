@@ -1,4 +1,5 @@
 import os
+from collections.abc import Iterator
 from pathlib import Path
 
 from fastapi import HTTPException
@@ -64,6 +65,21 @@ def scan_folders(
                     continue
 
     return results, capped
+
+
+def iter_mp3_paths(paths: list[str], max_depth: int) -> Iterator[str]:
+    """Find MP3 files in folders and their subfolders, up to max_depth levels."""
+    for base_path in paths:
+        base = str(validate_path(base_path))
+        base_depth = base.rstrip(os.sep).count(os.sep)
+        for root, dirs, files in os.walk(base):
+            if root.rstrip(os.sep).count(os.sep) - base_depth >= max_depth:
+                dirs.clear()
+                continue
+            dirs.sort()
+            for name in sorted(files):
+                if name.lower().endswith(".mp3"):
+                    yield os.path.join(root, name)
 
 
 def _build_file_info(fpath: str) -> MP3FileInfo:
