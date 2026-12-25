@@ -25,7 +25,7 @@ export function TagField({ label, original, edit, onEdit, multiline }: TagFieldP
     'aria-label': label,
     value: edit ?? original ?? '',
     placeholder: edit === '' ? '<remove>' : mixed ? '<keep>' : '',
-    className: `w-full bg-gray-700 text-gray-100 rounded px-2 py-1.5 text-sm border focus:outline-none focus:border-blue-500 ${changed ? 'border-amber-500' : 'border-gray-600'}`,
+    className: `w-full bg-gray-700 text-gray-100 rounded px-2 py-1 text-sm border focus:outline-none focus:border-blue-500 ${changed ? 'border-amber-500' : 'border-gray-600'}`,
   };
   const button = 'text-gray-400 hover:text-gray-100';
 
@@ -45,7 +45,7 @@ export function TagField({ label, original, edit, onEdit, multiline }: TagFieldP
         )}
       </div>
       {multiline
-        ? <textarea rows={4} {...input} onChange={(e) => handleChange(e.target.value)} />
+        ? <textarea rows={3} {...input} onChange={(e) => handleChange(e.target.value)} />
         : <input type="text" {...input} onChange={(e) => handleChange(e.target.value)} />}
     </div>
   );

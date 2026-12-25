@@ -1,1 +1,12 @@
 @import "tailwindcss";
+
+/* Compact layout: text and spacing use rem, so this scales the whole app.
+   A percentage still follows the font size set in the browser. */
+html {
+  font-size: 87.5%;
+}
+
+@theme {
+  /* Keeps the smallest text readable at the reduced size (about 11px) */
+  --text-xs: 0.8rem;
+}
