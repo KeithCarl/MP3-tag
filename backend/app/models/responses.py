@@ -69,6 +69,15 @@ class MBRelease(BaseModel):
     tracks: list[dict] = []
 
 
+class CoverCandidate(BaseModel):
+    release_id: str
+    title: str
+    artist: str
+    year: str | None = None
+    country: str | None = None
+    thumbnail_url: str
+
+
 class BackupInfo(BaseModel):
     file_id: str
     original_path: str

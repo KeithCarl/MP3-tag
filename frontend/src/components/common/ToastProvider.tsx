@@ -3,7 +3,7 @@ import { useUIStore } from '../../store/uiStore';
 export function ToastProvider() {
   const { toasts, removeToast } = useUIStore();
   return (
-    <div className="fixed bottom-4 right-4 flex flex-col gap-2 z-50">
+    <div className="fixed bottom-16 right-84 flex flex-col gap-2 z-50">
       {toasts.map((t) => (
         <div
           key={t.id}

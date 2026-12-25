@@ -9,6 +9,7 @@ import type { MP3FileInfo, TagData } from '../../types/mp3File';
 import type { TagDiffResult } from '../../types/musicbrainz';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { LoadingSpinner } from '../common/LoadingSpinner';
+import { CoverArt } from './CoverArt';
 import { DryRunDiff } from './DryRunDiff';
 import { ID3VersionSelector } from './ID3VersionSelector';
 import { TagField } from './TagField';
@@ -77,19 +78,19 @@ function PanelContent({ files }: { files: MP3FileInfo[] }) {
   };
 
   /** Runs a job in small groups, so there is progress to show, then reloads those files. */
-  const runInChunks = async (ids: string[], job: (chunk: string[]) => Promise<string[]>) => {
+  const runInChunks = async (ids: string[], job: (chunk: string[]) => Promise<string[]>, chunkSize = CHUNK_SIZE) => {
     const errors: string[] = [];
     setProgress(0);
     try {
-      for (let i = 0; i < ids.length; i += CHUNK_SIZE) {
-        const chunk = ids.slice(i, i + CHUNK_SIZE);
+      for (let i = 0; i < ids.length; i += chunkSize) {
+        const chunk = ids.slice(i, i + chunkSize);
         try {
           errors.push(...(await job(chunk)));
         } catch (e) {
           const message = e instanceof Error ? e.message : 'Unknown error';
           errors.push(...chunk.map(() => message));
         }
-        setProgress(Math.min(i + CHUNK_SIZE, ids.length) / ids.length);
+        setProgress(Math.min(i + chunkSize, ids.length) / ids.length);
       }
       await refreshFiles(ids);
     } catch (e) {
@@ -116,6 +117,16 @@ function PanelContent({ files }: { files: MP3FileInfo[] }) {
     addToast(`Saved ${count(fileIds.length)}!`, 'success');
   };
 
+  const handleCover = async (change: (fileId: string) => Promise<void>) => {
+    const errors = await runInChunks(fileIds, async ([id]) => {
+      await change(id);
+      return [];
+    }, 1);
+    const ok = `Cover changed in ${count(fileIds.length - errors.length)}`;
+    if (errors.length > 0) addToast(`${ok}, ${errors.length} failed. ${errors[0]}`, 'error');
+    else addToast(`${ok}!`, 'success');
+  };
+
   const handleRestore = async () => {
     setConfirmRestore(false);
     const errors = await runInChunks(withBackup.map((f) => f.file_id), async (chunk) => {
@@ -137,6 +148,15 @@ function PanelContent({ files }: { files: MP3FileInfo[] }) {
       </div>
 
       <fieldset disabled={busy} className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-3">
+        <CoverArt
+          files={files}
+          busy={busy}
+          backup={backup}
+          artist={originals.album_artist || originals.artist || ''}
+          album={originals.album ?? ''}
+          onApply={handleCover}
+          onError={(message) => addToast(message, 'error')}
+        />
         <div className="grid grid-cols-2 gap-x-3 gap-y-2">
           {FIELDS.map(({ field, label, half, multiline }) => (
             <div key={field} className={half ? '' : 'col-span-2'}>
@@ -181,7 +201,7 @@ function PanelContent({ files }: { files: MP3FileInfo[] }) {
       <ConfirmModal
         open={confirmRestore}
         title="Restore original?"
-        description={`This puts back ${count(withBackup.length)} as they were before the first edit. All tag changes made since then are lost.`}
+        description={`This puts back ${count(withBackup.length)} as they were before the first edit. All tag and cover changes made since then are lost.`}
         confirmLabel="Restore"
         danger
         onConfirm={handleRestore}

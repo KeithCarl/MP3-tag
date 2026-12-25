@@ -40,6 +40,12 @@ async def _mb_get(url: str, params: dict) -> dict:
             return resp.json()
 
 
+def quote_query(text: str) -> str:
+    """Quote text for a MusicBrainz search, so quotes in a title can't break it."""
+    escaped = text.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
+
+
 async def search_recordings(
     title: str,
     artist: str | None = None,
@@ -49,11 +55,11 @@ async def search_recordings(
     """Search MusicBrainz for recordings matching title/artist/album."""
     parts = []
     if title:
-        parts.append(f'recording:"{title}"')
+        parts.append(f"recording:{quote_query(title)}")
     if artist:
-        parts.append(f'artist:"{artist}"')
+        parts.append(f"artist:{quote_query(artist)}")
     if album:
-        parts.append(f'release:"{album}"')
+        parts.append(f"release:{quote_query(album)}")
 
     query = " AND ".join(parts) if parts else title
 

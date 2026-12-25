@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from pydantic import BaseModel, Field
 from app.models.file_info import TagData, ID3Version
 
@@ -35,6 +37,11 @@ class RenameApplyRequest(BaseModel):
     template: str | None = None
     regex_match: str | None = None
     regex_replace: str | None = None
+
+
+class CoverFromReleaseRequest(BaseModel):
+    release_id: UUID
+    backup: bool = True
 
 
 class MBApplyRequest(BaseModel):
