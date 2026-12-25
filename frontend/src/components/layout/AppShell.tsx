@@ -8,6 +8,7 @@ import { FolderTree } from '../files/FolderTree';
 import { FileTable } from '../files/FileTable';
 import { SelectionToolbar } from '../files/SelectionToolbar';
 import { ScanProgressBar } from '../files/ScanProgressBar';
+import { PlayerBar } from '../player/PlayerBar';
 import { ActionsPanel } from '../transform/ActionsPanel';
 import { FilenameTagsPanel } from '../transform/FilenameTagsPanel';
 import { TagPanel } from '../tags/TagPanel';
@@ -102,55 +103,58 @@ export function AppShell() {
   else if (loadedPaths.length > 0) emptyMessage = 'No MP3 files in this folder. Other formats, such as FLAC and M4A, are not supported.';
 
   return (
-    <div className="flex h-screen bg-gray-900 text-gray-100">
-      {/* Sidebar */}
-      <aside className="w-72 bg-gray-800 border-r border-gray-700 flex flex-col p-3 gap-3 flex-shrink-0">
-        <div>
-          <h1 className="text-lg font-bold text-blue-400 mb-3">MP3 Tag Editor</h1>
-          <FolderPathInput onSubmit={handleBrowse} isLoading={treeLoading} />
-        </div>
-        {treeLoading && (
-          <div className="flex justify-center py-4">
-            <LoadingSpinner />
+    <div className="flex flex-col h-screen bg-gray-900 text-gray-100">
+      <div className="flex flex-1 min-h-0">
+        {/* Sidebar */}
+        <aside className="w-72 bg-gray-800 border-r border-gray-700 flex flex-col p-3 gap-3 flex-shrink-0">
+          <div>
+            <h1 className="text-lg font-bold text-blue-400 mb-3">MP3 Tag Editor</h1>
+            <FolderPathInput onSubmit={handleBrowse} isLoading={treeLoading} />
           </div>
-        )}
-        {tree !== null && (
-          <div className="flex-1 overflow-hidden flex flex-col min-h-0">
-            <p className="text-xs text-gray-400 mb-2">Click a folder to show its songs, or tick several.</p>
-            <div className="flex-1 overflow-y-auto">
-              <FolderTree
-                root={tree.root}
-                folders={tree.nodes}
-                onScan={(paths) => guard(() => void handleScan(paths))}
-                loadedPaths={loadedPaths}
-              />
+          {treeLoading && (
+            <div className="flex justify-center py-4">
+              <LoadingSpinner />
             </div>
-            {scanLoading && (
-              <div className="mt-3 pt-3 border-t border-gray-700">
-                <ScanProgressBar scanned={scanCount} />
+          )}
+          {tree !== null && (
+            <div className="flex-1 overflow-hidden flex flex-col min-h-0">
+              <p className="text-xs text-gray-400 mb-2">Click a folder to show its songs, or tick several.</p>
+              <div className="flex-1 overflow-y-auto">
+                <FolderTree
+                  root={tree.root}
+                  folders={tree.nodes}
+                  onScan={(paths) => guard(() => void handleScan(paths))}
+                  loadedPaths={loadedPaths}
+                />
               </div>
-            )}
-          </div>
-        )}
-      </aside>
+              {scanLoading && (
+                <div className="mt-3 pt-3 border-t border-gray-700">
+                  <ScanProgressBar scanned={scanCount} />
+                </div>
+              )}
+            </div>
+          )}
+        </aside>
 
-      {/* Main content */}
-      <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
-        {activePanel && selectedIds.size > 0 && (
-          <div className="p-3 border-b border-gray-700 overflow-y-auto max-h-[60vh]">
-            {activePanel === 'rename' && <RenamePanel />}
-            {activePanel === 'filename-tags' && <FilenameTagsPanel />}
-            {activePanel === 'actions' && <ActionsPanel />}
-            {/* The key resets the search, so a match is never applied to a newly selected file */}
-            {activePanel === 'musicbrainz' && <MBSearchPanel key={[...selectedIds].join()} />}
+        {/* Main content */}
+        <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
+          {activePanel && selectedIds.size > 0 && (
+            <div className="p-3 border-b border-gray-700 overflow-y-auto max-h-[60vh]">
+              {activePanel === 'rename' && <RenamePanel />}
+              {activePanel === 'filename-tags' && <FilenameTagsPanel />}
+              {activePanel === 'actions' && <ActionsPanel />}
+              {/* The key resets the search, so a match is never applied to a newly selected file */}
+              {activePanel === 'musicbrainz' && <MBSearchPanel key={[...selectedIds].join()} />}
+            </div>
+          )}
+          <div className="flex-1 overflow-hidden flex flex-col">
+            <FileTable emptyMessage={emptyMessage} />
           </div>
-        )}
-        <div className="flex-1 overflow-hidden flex flex-col">
-          <FileTable emptyMessage={emptyMessage} />
-        </div>
-        <SelectionToolbar />
-      </main>
-      <TagPanel />
+          <SelectionToolbar />
+        </main>
+        <TagPanel />
+      </div>
+      <PlayerBar />
       <ConfirmModal
         open={pendingAction !== null}
         title="Discard unsaved changes?"

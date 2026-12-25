@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { create } from 'zustand';
 import type { MP3FileInfo } from '../types/mp3File';
+import { usePlayerStore } from './playerStore';
 import { getVisibleFiles } from './visibleFiles';
 import type { SortField, ViewOptions } from './visibleFiles';
 
@@ -40,12 +41,14 @@ export const useFileStore = create<FileStore>((set) => ({
 
   setFiles: (files) => set((s) => ({ files, selectedIds: keepVisible({ ...s, files }, s.selectedIds) })),
 
-  replaceFiles: (updated) =>
+  replaceFiles: (updated) => {
     set((s) => {
       const files = s.files.map((f) => updated.get(f.file_id) ?? f);
       const selected = new Set([...s.selectedIds].map((id) => updated.get(id)?.file_id ?? id));
       return { files, selectedIds: keepVisible({ ...s, files }, selected) };
-    }),
+    });
+    usePlayerStore.getState().filesReplaced(updated);
+  },
 
   setFilter: (filter) => set((s) => ({ filter, selectedIds: keepVisible({ ...s, filter }, s.selectedIds) })),
 
