@@ -36,7 +36,7 @@ export function BatchTagEditor() {
   const handlePreview = async () => {
     setLoading(true);
     try {
-      const result = await tagsApi.preview({ file_ids: fileIds, tags: cleanTags(tags), id3_version: version, dry_run: true });
+      const result = await tagsApi.preview({ file_ids: fileIds, tags: cleanTags(tags), version, dry_run: true });
       setDiff(result);
     } catch (e) {
       addToast(e instanceof Error ? e.message : 'Preview failed', 'error');
@@ -51,7 +51,7 @@ export function BatchTagEditor() {
     try {
       for (let i = 0; i < fileIds.length; i++) {
         try {
-          await tagsApi.writeTags(fileIds[i], { tags: cleaned, id3_version: version, dry_run: false, backup });
+          await tagsApi.writeTags(fileIds[i], { tags: cleaned, version, dry_run: false, backup });
         } catch {
           failed++;
         }
@@ -93,7 +93,7 @@ export function BatchTagEditor() {
         <TagField label="Track #" value={tags.track_number ?? ''} onChange={setTag('track_number')} placeholder="Leave blank to skip" />
       </div>
       <TagField label="Comment" value={tags.comment ?? ''} onChange={setTag('comment')} placeholder="Leave blank to skip" />
-      {version !== 'id3v1.1' && <LyricsEditor value={tags.lyrics ?? ''} onChange={setTag('lyrics')} placeholder="Leave blank to skip" />}
+      <LyricsEditor value={tags.lyrics ?? ''} onChange={setTag('lyrics')} placeholder="Leave blank to skip" />
       <ID3VersionSelector value={version} onChange={setVersion} />
       {diff && <DryRunDiff diffs={diff} />}
       {progress && (

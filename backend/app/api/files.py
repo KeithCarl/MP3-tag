@@ -8,11 +8,10 @@ from pathlib import Path
 
 from app.config import settings
 from app.dependencies import get_registry
-from app.models.file_info import TagData, ID3Version
 from app.models.requests import ScanRequest
 from app.models.responses import FileInfoResponse, FolderTreeResponse
 from app.models.file_info import MP3FileInfo
-from app.services import scanner, tag_reader
+from app.services import scanner
 from app.utils.path_guard import validate_path
 
 router = APIRouter()
@@ -108,25 +107,4 @@ async def get_file_tags(file_id: str):
     if not p.exists():
         raise HTTPException(404, f"File no longer exists: {path}")
 
-    import os
-
-    try:
-        duration, bitrate = tag_reader.read_audio_info(path)
-    except Exception:
-        duration, bitrate = 0.0, 0
-
-    try:
-        tags, id3_ver = tag_reader.read_tags(path)
-    except Exception:
-        tags = TagData()
-        id3_ver = ID3Version.NONE
-
-    return MP3FileInfo(
-        file_id=file_id,
-        filename=p.name,
-        size_bytes=p.stat().st_size,
-        duration_seconds=round(duration, 2),
-        bitrate_kbps=bitrate,
-        id3_version=id3_ver,
-        tags=tags,
-    )
+    return scanner._build_file_info(path)

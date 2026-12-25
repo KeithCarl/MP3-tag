@@ -20,6 +20,11 @@ def register_file(path: str) -> str:
     return file_id
 
 
+def unregister_file(file_id: str) -> None:
+    """Forget a file, e.g. because it was renamed."""
+    _file_registry.pop(file_id, None)
+
+
 def clear_registry() -> None:
     """Clear the registry (used in tests)."""
     _file_registry.clear()

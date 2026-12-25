@@ -179,31 +179,12 @@ def test_apply_rename_actually_renames(tmp_path):
         template="{artist} - {title}",
         regex_match=None,
         regex_replace=None,
-        backup=False,
     )
 
     assert results[0].success
     new_path = tmp_path / "The Artist - The Song.mp3"
     assert new_path.exists()
     assert not mp3.exists()
-
-
-def test_apply_rename_with_backup(tmp_path):
-    """apply_renames with backup=True should create .bak before renaming."""
-    mp3 = tmp_path / "original.mp3"
-    mp3.write_bytes(b"\xff\xfb" + bytes(200))
-
-    file_tuples = [make_file_tuple("id1", str(mp3), artist="Bkp", title="Test")]
-    results = rename_service.apply_renames(
-        file_tuples,
-        template="{artist} - {title}",
-        regex_match=None,
-        regex_replace=None,
-        backup=True,
-    )
-
-    bak = tmp_path / "original.mp3.bak"
-    assert bak.exists(), "Backup file should exist"
 
 
 def test_apply_rename_skips_conflicts(tmp_path):
@@ -223,7 +204,6 @@ def test_apply_rename_skips_conflicts(tmp_path):
         template="{artist} - {title}",
         regex_match=None,
         regex_replace=None,
-        backup=False,
     )
 
     # Both should fail due to conflict

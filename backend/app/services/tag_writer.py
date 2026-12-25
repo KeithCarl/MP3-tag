@@ -16,9 +16,23 @@ from app.models.responses import TagDiffField
 from app.services import tag_reader
 from app.services import backup_service
 
+_FRAMES = {
+    "title": TIT2,
+    "artist": TPE1,
+    "album": TALB,
+    "year": TDRC,
+    "genre": TCON,
+    "track_number": TRCK,
+    "comment": COMM,
+    "lyrics": USLT,
+}
+
 
 def compute_diff(current: TagData, new: TagData) -> list[TagDiffField]:
-    """Compute a diff between current and new tags, only for non-None new fields."""
+    """
+    Compute a diff between current and new tags, only for non-None new fields.
+    An empty string means the tag is removed, shown as new_value=None.
+    """
     fields = [
         "title",
         "artist",
@@ -35,6 +49,7 @@ def compute_diff(current: TagData, new: TagData) -> list[TagDiffField]:
         if new_val is None:
             # Skip: null means keep existing
             continue
+        new_val = new_val or None
         old_val = getattr(current, field)
         if old_val != new_val:
             diff.append(TagDiffField(field=field, old_value=old_val, new_value=new_val))
@@ -52,6 +67,8 @@ def write_tags(
     Write tags to an MP3 file.
 
     - None fields are skipped (null-means-skip)
+    - Empty strings remove the tag
+    - Unchanged fields are not touched
     - dry_run=True returns diff without saving
     - backup=True creates .bak before writing
     """
@@ -65,45 +82,32 @@ def write_tags(
     if backup:
         backup_service.create_backup(path)
 
-    no_header = False
     try:
         tags = ID3(path)
     except ID3NoHeaderError:
         tags = ID3()
-        no_header = True
 
-    # Only write non-None fields
-    if tag_data.title is not None:
-        tags["TIT2"] = TIT2(encoding=3, text=tag_data.title)
-    if tag_data.artist is not None:
-        tags["TPE1"] = TPE1(encoding=3, text=tag_data.artist)
-    if tag_data.album is not None:
-        tags["TALB"] = TALB(encoding=3, text=tag_data.album)
-    if tag_data.year is not None:
-        tags["TDRC"] = TDRC(encoding=3, text=tag_data.year)
-    if tag_data.genre is not None:
-        tags["TCON"] = TCON(encoding=3, text=tag_data.genre)
-    if tag_data.track_number is not None:
-        tags["TRCK"] = TRCK(encoding=3, text=tag_data.track_number)
-    if tag_data.comment is not None:
-        tags.delall("COMM")
-        tags["COMM::eng"] = COMM(
-            encoding=3, lang="eng", desc="", text=tag_data.comment
-        )
-    if tag_data.lyrics is not None:
-        tags.delall("USLT")
-        tags["USLT::eng"] = USLT(
-            encoding=3, lang="eng", desc="", text=tag_data.lyrics
-        )
+    for change in diff:
+        frame_class = _FRAMES[change.field]
+        frame_id = frame_class.__name__
+        tags.delall(frame_id)
+        if change.new_value is None:
+            continue
+        if frame_class in (COMM, USLT):
+            frame = frame_class(encoding=3, lang="eng", desc="", text=change.new_value)
+        else:
+            frame = frame_class(encoding=3, text=change.new_value)
+        tags.add(frame)
 
     # Always pass path explicitly so newly-created ID3() knows where to save
     if version == ID3Version.V1_1:
-        tags.save(path, v1=2, v2_version=0)
+        # v1.1 is too limited to stand alone, so it is written next to a v2.3 tag
+        tags.update_to_v23()
+        tags.save(path, v1=2, v2_version=3)
     elif version == ID3Version.V2_3:
+        tags.update_to_v23()
         tags.save(path, v2_version=3)
-    elif version == ID3Version.V2_4:
-        tags.save(path, v2_version=4)
     else:
-        tags.save(path, v2_version=3)
+        tags.save(path, v2_version=4)
 
     return diff

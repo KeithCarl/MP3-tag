@@ -28,11 +28,10 @@ export function MBBatchPanel() {
     const results: MatchRow[] = [];
     for (const f of selectedFiles) {
       try {
-        const hits = await musicbrainzApi.search({
-          title: f.tags.title ?? '',
-          artist: f.tags.artist ?? '',
-          limit: 1,
-        });
+        // Without a title, any song by the artist would count as a perfect match
+        const hits = f.tags.title
+          ? await musicbrainzApi.search({ title: f.tags.title, artist: f.tags.artist ?? '', limit: 1 })
+          : [];
         results.push({
           file_id: f.file_id,
           filename: f.filename,
@@ -55,18 +54,24 @@ export function MBBatchPanel() {
     if (confirmed.length === 0) return;
     setApplying(true);
     try {
+      let failed = 0;
       for (const row of confirmed) {
-        await musicbrainzApi.apply({
-          file_ids: [row.file_id],
-          recording_mbid: row.result!.recording_mbid,
-          backup: true,
-        });
+        try {
+          await musicbrainzApi.apply({
+            file_id: row.file_id,
+            recording_id: row.result!.id,
+            backup: true,
+          });
+        } catch {
+          failed++;
+        }
       }
       if (scannedPaths.length > 0) {
         const fresh = await filesApi.scan(scannedPaths);
         setFiles(fresh.files, scannedPaths, fresh.capped);
       }
-      addToast(`Applied MusicBrainz tags to ${confirmed.length} files!`, 'success');
+      const ok = `Applied MusicBrainz tags to ${confirmed.length - failed} files`;
+      addToast(failed > 0 ? `${ok}, ${failed} failed.` : `${ok}!`, failed > 0 ? 'error' : 'success');
     } catch (e) {
       addToast(e instanceof Error ? e.message : 'Batch apply failed', 'error');
     } finally {

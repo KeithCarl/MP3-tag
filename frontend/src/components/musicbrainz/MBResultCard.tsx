@@ -6,10 +6,11 @@ interface MBResultCardProps {
 }
 
 export function MBResultCard({ recording: r, onApply }: MBResultCardProps) {
-  const scoreColor = r.score >= 75 ? 'text-green-400' : r.score >= 50 ? 'text-amber-400' : 'text-red-400';
+  const score = r.score ?? 0;
+  const scoreColor = score >= 75 ? 'text-green-400' : score >= 50 ? 'text-amber-400' : 'text-red-400';
   return (
     <div className="bg-gray-700 rounded p-3 flex items-start gap-3">
-      <span className={`text-sm font-bold ${scoreColor} w-8 flex-shrink-0`}>{r.score}</span>
+      <span className={`text-sm font-bold ${scoreColor} w-8 flex-shrink-0`}>{score}</span>
       <div className="flex-1 min-w-0">
         <p className="text-sm font-medium text-gray-100 truncate">{r.title}</p>
         <p className="text-xs text-gray-400 truncate">{r.artist}{r.album ? ` — ${r.album}` : ''}{r.year ? ` (${r.year})` : ''}</p>

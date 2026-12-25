@@ -13,7 +13,7 @@ MP3 Tag Editor — a self-hosted web app for bulk-editing ID3 tags on a music li
 
 ## Deployment (systemd)
 
-The live server runs the app directly from a git checkout (`~/mp3-tag-editor`), **not** in Docker. The unit files live only on the server, in `/etc/systemd/system/`.
+The live server runs the app directly from a git checkout (`~/mp3-tag-editor`), **not** in Docker. The unit files are installed in `/etc/systemd/system/`; copies are kept in `systemd/`. After changing one, copy it to the server and run `sudo systemctl daemon-reload`.
 
 | Service | Port | Runs | Settings file |
 |---|---|---|---|
@@ -95,9 +95,11 @@ VITE_API_BASE_URL=http://localhost:8000 npm run dev
 - **`app/services/`** — Business logic: `tag_reader`, `tag_writer` (mutagen), `rename_service`, `musicbrainz_service`, `backup_service`
 - **`app/models/`** — Pydantic models shared across layers: `file_info.py` (core domain), `requests.py`, `responses.py`
 
-Key design: **null-means-skip** — `TagData` fields are all `Optional`; a `None` value means "leave existing tag unchanged". Only non-`None` fields are written.
+Key design: **null-means-skip** — `TagData` fields are all `Optional`; a `None` value means "leave existing tag unchanged". Only non-`None` fields that differ are written. An empty string removes the tag.
 
-ID3 version enum: `id3v1.1`, `id3v2.3`, `id3v2.4`, `none`. Default should be `id3v2.4`.
+**Never lose a file:** a `.bak` is created once and never overwritten, so it always holds the original. Renaming refuses to overwrite any file, and moves the `.bak` along. A rename changes the `file_id`; the API returns `new_file_id`.
+
+ID3 version enum: `id3v1.1`, `id3v2.3`, `id3v2.4`, `none`. Default is `id3v2.4`. `id3v1.1` is written alongside a v2.3 tag, never alone.
 
 Streaming scan: `GET /api/v1/files/scan-stream` returns SSE events (`{type: "file", ...}` and `{type: "done", ...}`). Max depth 5, max files 5000 (configurable).
 

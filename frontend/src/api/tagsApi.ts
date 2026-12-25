@@ -6,7 +6,7 @@ export type ID3VersionOption = 'id3v1.1' | 'id3v2.3' | 'id3v2.4';
 
 export interface TagWriteRequest {
   tags: TagData;
-  id3_version: ID3VersionOption;
+  version: ID3VersionOption;
   dry_run?: boolean;
   backup?: boolean;
 }
@@ -14,7 +14,7 @@ export interface TagWriteRequest {
 export interface BatchTagWriteRequest {
   file_ids: string[];
   tags: TagData;
-  id3_version: ID3VersionOption;
+  version: ID3VersionOption;
   dry_run?: boolean;
   backup?: boolean;
 }

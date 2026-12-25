@@ -9,7 +9,7 @@ class ScanRequest(BaseModel):
 
 class TagWriteRequest(BaseModel):
     tags: TagData
-    version: ID3Version = ID3Version.V2_3
+    version: ID3Version = ID3Version.V2_4
     dry_run: bool = False
     backup: bool = True
 
@@ -17,7 +17,7 @@ class TagWriteRequest(BaseModel):
 class BatchTagWriteRequest(BaseModel):
     file_ids: list[str]
     tags: TagData
-    version: ID3Version = ID3Version.V2_3
+    version: ID3Version = ID3Version.V2_4
     dry_run: bool = False
     backup: bool = True
 
@@ -27,7 +27,6 @@ class RenamePreviewRequest(BaseModel):
     template: str | None = None
     regex_match: str | None = None
     regex_replace: str | None = None
-    backup: bool = True
     dry_run: bool = True
 
 
@@ -36,7 +35,6 @@ class RenameApplyRequest(BaseModel):
     template: str | None = None
     regex_match: str | None = None
     regex_replace: str | None = None
-    backup: bool = True
 
 
 class MBApplyRequest(BaseModel):

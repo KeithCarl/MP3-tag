@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import * as Tabs from '@radix-ui/react-tabs';
 import { useFileStore } from '../../store/fileStore';
 import { useUIStore } from '../../store/uiStore';
 import { useRenamePreview } from '../../hooks/useRenamePreview';
 import { renameApi } from '../../api/renameApi';
+import { filesApi } from '../../api/filesApi';
 import { TemplateRename } from './TemplateRename';
 import { RegexRename } from './RegexRename';
 import { RenamePreviewTable } from './RenamePreviewTable';
@@ -12,31 +13,44 @@ import { LoadingSpinner } from '../common/LoadingSpinner';
 import { X } from 'lucide-react';
 
 export function RenamePanel() {
-  const { selectedIds, removeFiles } = useFileStore();
+  const { selectedIds, replaceFiles } = useFileStore();
   const { setPanel, addToast } = useUIStore();
-  const fileIds = [...selectedIds];
+  const fileIds = useMemo(() => [...selectedIds], [selectedIds]);
 
   const [mode, setMode] = useState<'template' | 'regex'>('template');
   const [templatePattern, setTemplatePattern] = useState('{artist} - {track}. {title}');
   const [regexPattern, setRegexPattern] = useState('');
   const [regexReplacement, setRegexReplacement] = useState('');
-  const [backup, setBackup] = useState(true);
   const [applying, setApplying] = useState(false);
 
-  const rule: RenameRule | null = mode === 'template'
-    ? { mode: 'template', pattern: templatePattern }
-    : regexPattern ? { mode: 'regex', pattern: regexPattern, replacement: regexReplacement } : null;
+  const rule = useMemo<RenameRule>(() => (
+    mode === 'template'
+      ? { mode, pattern: templatePattern }
+      : { mode, pattern: regexPattern, replacement: regexReplacement }
+  ), [mode, templatePattern, regexPattern, regexReplacement]);
 
-  const { preview, loading } = useRenamePreview(fileIds, rule);
+  const { preview, loading, error } = useRenamePreview(fileIds, rule);
+
+  const hasProblems = !!preview?.some((p) => p.error);
 
   const handleApply = async () => {
-    if (!rule || !preview || preview.has_conflicts) return;
+    if (!preview || hasProblems) return;
     setApplying(true);
     try {
-      await renameApi.apply(fileIds, rule, backup);
-      removeFiles(fileIds);
-      addToast(`Renamed ${fileIds.length} file${fileIds.length !== 1 ? 's' : ''}!`, 'success');
-      setPanel(null);
+      const results = await renameApi.apply(fileIds, rule);
+      const renamed = results.filter((r) => r.success && r.new_file_id);
+      const failed = results.filter((r) => !r.success);
+      const updated = await Promise.all(
+        renamed.map(async (r) => [r.file_id, await filesApi.getInfo(r.new_file_id!)] as const),
+      );
+      replaceFiles(new Map(updated));
+      const summary = `Renamed ${renamed.length} file${renamed.length !== 1 ? 's' : ''}`;
+      if (failed.length > 0) {
+        addToast(`${summary}, ${failed.length} failed. ${failed[0].old_name}: ${failed[0].error}`, 'error');
+      } else {
+        addToast(`${summary}!`, 'success');
+        setPanel(null);
+      }
     } catch (e) {
       addToast(e instanceof Error ? e.message : 'Rename failed', 'error');
     } finally { setApplying(false); }
@@ -60,15 +74,13 @@ export function RenamePanel() {
         <Tabs.Content value="regex"><RegexRename pattern={regexPattern} replacement={regexReplacement} onPatternChange={setRegexPattern} onReplacementChange={setRegexReplacement} /></Tabs.Content>
       </Tabs.Root>
       {loading && <div className="flex justify-center"><LoadingSpinner size="sm" /></div>}
-      {preview && <RenamePreviewTable previews={preview.previews} />}
-      {preview?.has_conflicts && <p className="text-red-400 text-xs">⚠ Conflicts detected. Resolve before applying.</p>}
+      {preview && <RenamePreviewTable previews={preview} />}
+      {error && <p className="text-red-400 text-xs">{error}</p>}
+      {hasProblems && <p className="text-red-400 text-xs">⚠ Some files can't be renamed. Change the pattern or your selection first.</p>}
       <div className="flex items-center justify-between">
-        <label className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
-          <input type="checkbox" checked={backup} onChange={(e) => setBackup(e.target.checked)} className="accent-blue-500" />
-          Backup originals (.bak)
-        </label>
+        <p className="text-xs text-gray-400">Renaming never overwrites another file.</p>
         <button
-          disabled={!preview || preview.has_conflicts || applying}
+          disabled={!preview || hasProblems || applying}
           onClick={handleApply}
           className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded text-sm font-medium disabled:opacity-50"
         >

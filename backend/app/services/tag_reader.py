@@ -9,7 +9,9 @@ def read_tags(path: str) -> tuple[TagData, ID3Version]:
     try:
         tags = ID3(path)
         version_tuple = tags.version  # e.g. (2, 3, 0) or (2, 4, 0)
-        if version_tuple[1] == 3:
+        if version_tuple[0] == 1:
+            id3_ver = ID3Version.V1_1
+        elif version_tuple[1] == 3:
             id3_ver = ID3Version.V2_3
         elif version_tuple[1] == 4:
             id3_ver = ID3Version.V2_4

@@ -11,9 +11,14 @@ export interface RenamePreviewItem {
   old_name: string;
   new_name: string;
   conflict: boolean;
+  error: string | null;
 }
 
-export interface RenamePreviewResponse {
-  previews: RenamePreviewItem[];
-  has_conflicts: boolean;
+export interface RenameApplyResult {
+  file_id: string;
+  old_name: string;
+  new_name: string;
+  new_file_id: string | null;
+  success: boolean;
+  error: string | null;
 }

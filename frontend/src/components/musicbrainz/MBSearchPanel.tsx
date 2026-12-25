@@ -4,6 +4,7 @@ import { useUIStore } from '../../store/uiStore';
 import { useMusicBrainz } from '../../hooks/useMusicBrainz';
 import { musicbrainzApi } from '../../api/musicbrainzApi';
 import { MBResultCard } from './MBResultCard';
+import { MBBatchPanel } from './MBBatchPanel';
 import type { MBRecording, TagDiffResult } from '../../types/musicbrainz';
 import { DryRunDiff } from '../tags/DryRunDiff';
 import { LoadingSpinner } from '../common/LoadingSpinner';
@@ -30,11 +31,11 @@ export function MBSearchPanel() {
     setApplying(true);
     try {
       const dryResult = await musicbrainzApi.apply({
-        file_ids: fileIds,
-        recording_mbid: recording.recording_mbid,
+        file_id: fileIds[0],
+        recording_id: recording.id,
         dry_run: true,
       });
-      setDiff(dryResult);
+      setDiff([dryResult]);
     } catch (e) {
       addToast(e instanceof Error ? e.message : 'Preview failed', 'error');
     } finally { setApplying(false); }
@@ -44,7 +45,7 @@ export function MBSearchPanel() {
     if (!pendingRecording) return;
     setApplying(true);
     try {
-      await musicbrainzApi.apply({ file_ids: fileIds, recording_mbid: pendingRecording.recording_mbid, backup: true });
+      await musicbrainzApi.apply({ file_id: fileIds[0], recording_id: pendingRecording.id, backup: true });
       if (scannedPaths.length > 0) {
         const fresh = await filesApi.scan(scannedPaths);
         setFiles(fresh.files, scannedPaths, fresh.capped);
@@ -62,6 +63,8 @@ export function MBSearchPanel() {
         <h2 className="font-semibold text-gray-100">MusicBrainz Lookup — {fileIds.length} file{fileIds.length !== 1 ? 's' : ''}</h2>
         <button onClick={() => setPanel(null)}><X className="h-5 w-5 text-gray-400 hover:text-gray-200" /></button>
       </div>
+      {/* One recording is one song, so several files are each matched on their own */}
+      {fileIds.length > 1 ? <MBBatchPanel /> : (<>
       <div className="flex gap-2">
         <input value={searchTitle} onChange={(e) => setSearchTitle(e.target.value)} placeholder="Title" className="flex-1 bg-gray-700 text-gray-100 rounded px-3 py-2 text-sm border border-gray-600 focus:outline-none focus:border-blue-500" />
         <input value={searchArtist} onChange={(e) => setSearchArtist(e.target.value)} placeholder="Artist" className="flex-1 bg-gray-700 text-gray-100 rounded px-3 py-2 text-sm border border-gray-600 focus:outline-none focus:border-blue-500" />
@@ -72,7 +75,7 @@ export function MBSearchPanel() {
       </div>
       {error && <p className="text-red-400 text-sm">{error}</p>}
       <div className="flex flex-col gap-2 max-h-60 overflow-y-auto">
-        {results.map((r) => <MBResultCard key={r.recording_mbid} recording={r} onApply={handleApply} />)}
+        {results.map((r) => <MBResultCard key={r.id} recording={r} onApply={handleApply} />)}
         {results.length === 0 && !loading && <p className="text-gray-500 text-sm text-center py-4">Search to find recordings.</p>}
       </div>
       {diff && (
@@ -86,6 +89,7 @@ export function MBSearchPanel() {
           </div>
         </>
       )}
+      </>)}
     </div>
   );
 }

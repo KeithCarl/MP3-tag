@@ -52,14 +52,6 @@ async def apply_mb_tags(request: MBApplyRequest):
     if not Path(path).exists():
         raise HTTPException(404, f"File no longer exists: {path}")
 
-    # Fetch recording from MB
-    try:
-        recordings = await musicbrainz_service.search_recordings(
-            title="", artist=None, album=None, limit=1
-        )
-    except Exception:
-        pass
-
     # Fetch release by recording ID
     try:
         # Use the recording ID directly
@@ -83,7 +75,8 @@ async def apply_mb_tags(request: MBApplyRequest):
     tag_kwargs: dict = {}
     for field in request.fields:
         if field in field_map:
-            tag_kwargs[field] = field_map[field]
+            # An empty string would remove the tag, so treat it as "unknown"
+            tag_kwargs[field] = field_map[field] or None
 
     tag_data = TagData(**tag_kwargs)
 
@@ -91,7 +84,7 @@ async def apply_mb_tags(request: MBApplyRequest):
     try:
         _, current_version = tag_reader.read_tags(path)
     except Exception:
-        current_version = ID3Version.V2_3
+        current_version = ID3Version.V2_4
 
     try:
         diff = tag_writer.write_tags(
