@@ -24,6 +24,8 @@ export interface MP3FileInfo {
   id3_version: ID3Version;
   tags: TagData;
   has_backup: boolean;
+  /** Fingerprint of the cover picture; equal covers have equal ids. */
+  cover_id: string | null;
 }
 
 export interface FolderNode {

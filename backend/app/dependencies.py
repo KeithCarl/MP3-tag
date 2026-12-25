@@ -1,4 +1,7 @@
 import hashlib
+from pathlib import Path
+
+from fastapi import HTTPException
 
 # Global registry: {file_id: absolute_path_str}
 # Populated by scan, used by all write operations
@@ -18,6 +21,16 @@ def register_file(path: str) -> str:
     file_id = make_file_id(path)
     _file_registry[file_id] = path
     return file_id
+
+
+def get_registered_path(file_id: str) -> str:
+    """Path of a scanned file. Raises 404 if it is unknown or gone."""
+    if file_id not in _file_registry:
+        raise HTTPException(404, f"File '{file_id}' not found in registry")
+    path = _file_registry[file_id]
+    if not Path(path).exists():
+        raise HTTPException(404, f"File no longer exists: {path}")
+    return path
 
 
 def unregister_file(file_id: str) -> None:

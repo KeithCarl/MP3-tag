@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException
 from pathlib import Path
 
-from app.dependencies import get_registry
+from app.dependencies import get_registered_path, get_registry
 from app.models.requests import TagWriteRequest, BatchTagWriteRequest
 from app.models.responses import TagWriteResult, TagDiffResult
 from app.services import tag_writer
@@ -9,20 +9,10 @@ from app.services import tag_writer
 router = APIRouter()
 
 
-def _get_path_from_registry(file_id: str) -> str:
-    registry = get_registry()
-    if file_id not in registry:
-        raise HTTPException(404, f"File '{file_id}' not found in registry")
-    path = registry[file_id]
-    if not Path(path).exists():
-        raise HTTPException(404, f"File no longer exists: {path}")
-    return path
-
-
 @router.put("/{file_id}", response_model=TagWriteResult)
 async def update_tags(file_id: str, request: TagWriteRequest):
     """Update tags for a single file."""
-    path = _get_path_from_registry(file_id)
+    path = get_registered_path(file_id)
     filename = Path(path).name
 
     try:
@@ -50,7 +40,7 @@ async def batch_update_tags(request: BatchTagWriteRequest):
 
     for file_id in request.file_ids:
         try:
-            path = _get_path_from_registry(file_id)
+            path = get_registered_path(file_id)
             filename = Path(path).name
         except HTTPException as e:
             results.append(
@@ -101,7 +91,7 @@ async def preview_tag_changes(request: BatchTagWriteRequest):
 
     for file_id in request.file_ids:
         try:
-            path = _get_path_from_registry(file_id)
+            path = get_registered_path(file_id)
             filename = Path(path).name
         except HTTPException as e:
             results.append(

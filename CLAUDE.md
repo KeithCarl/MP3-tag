@@ -91,8 +91,8 @@ VITE_API_BASE_URL=http://localhost:8000 npm run dev
 - **`app/config.py`** — Pydantic settings from env vars (see `.env.example`)
 - **`app/dependencies.py`** — In-memory file registry: scan populates `{file_id → abs_path}`, all write ops look up paths here. `file_id` = first 16 hex chars of SHA-256 of the path.
 - **`app/utils/path_guard.py`** — Every path is resolved and checked to be under `ALLOWED_ROOT` before any filesystem operation. Never bypass this.
-- **`app/api/`** — One module per feature: `files`, `tags`, `rename`, `musicbrainz`, `backup`
-- **`app/services/`** — Business logic: `tag_reader`, `tag_writer` (mutagen), `rename_service`, `musicbrainz_service`, `backup_service`
+- **`app/api/`** — One module per feature: `files`, `tags`, `covers`, `rename`, `musicbrainz`, `backup`
+- **`app/services/`** — Business logic: `tag_reader`, `tag_writer` (mutagen), `rename_service`, `musicbrainz_service`, `backup_service`, `cover_service` (embedded pictures), `cover_art_service` (online covers)
 - **`app/models/`** — Pydantic models shared across layers: `file_info.py` (core domain), `requests.py`, `responses.py`
 
 Key design: **null-means-skip** — `TagData` fields are all `Optional`; a `None` value means "leave existing tag unchanged". Only non-`None` fields that differ are written. An empty string removes the tag.
@@ -100,6 +100,8 @@ Key design: **null-means-skip** — `TagData` fields are all `Optional`; a `None
 Tag fields: `app/services/tag_frames.py` maps every `TagData` field to its ID3 frame and drives reading, writing and diffing. To add a field, change it, `TagData`, `types/mp3File.ts` and `FIELDS` in `TagPanel.tsx`.
 
 **Never lose a file:** a `.bak` is created once and never overwritten, so it always holds the original. Renaming refuses to overwrite any file, and moves the `.bak` along. A rename changes the `file_id`; the API returns `new_file_id`.
+
+Covers: `cover_id` in the file info is a fingerprint of the picture, `null` if there is none. Uploads are the raw JPEG/PNG body, max 10 MB, checked by content. Online covers are found through MusicBrainz and downloaded by release ID from coverartarchive.org, so the server needs internet access to both.
 
 ID3 version enum: `id3v1.1`, `id3v2.3`, `id3v2.4`, `none`. Default is `id3v2.4`. `id3v1.1` is written alongside a v2.3 tag, never alone.
 
@@ -113,7 +115,7 @@ Streaming scan: `GET /api/v1/files/scan-stream` returns SSE events (`{type: "fil
 - **`store/refreshFiles.ts`** — Re-reads changed files after a write; keeps the selection. Use it instead of a rescan
 - **`api/`** — One module per backend route group. `filesApi.ts` contains both the axios-based methods and the `scanStream` SSE reader (uses raw `fetch` for streaming)
 - **`components/layout/AppShell.tsx`** — Top-level layout: sidebar (folder browse + tree + scan progress), main area (rename/MusicBrainz panel via `activePanel` + filter + file table + selection toolbar), tag panel on the right
-- **`components/tags/`** — `TagPanel` (always visible; edits one or many files, `<keep>` where they differ), `TagField`, `DryRunDiff`, `ID3VersionSelector`
+- **`components/tags/`** — `TagPanel` (always visible; edits one or many files, `<keep>` where they differ), `TagField`, `CoverArt`, `CoverSearch`, `DryRunDiff`, `ID3VersionSelector`
 - **`components/files/`** — `FolderTree`, `FileFilter`, `FileTable`, `FileRow`, `SelectionToolbar`, `ScanProgressBar`
 - **`components/rename/`** — Template and regex rename, preview table
 - **`components/musicbrainz/`** — MusicBrainz search + batch apply panel

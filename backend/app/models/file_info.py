@@ -33,6 +33,7 @@ class MP3FileInfo(BaseModel):
     id3_version: ID3Version
     tags: TagData
     has_backup: bool = False
+    cover_id: str | None = None  # fingerprint of the picture; None = no cover
 
 
 class FolderNode(BaseModel):

@@ -5,10 +5,21 @@ from app.models.file_info import TagData, ID3Version
 from app.services.tag_frames import TAG_FRAMES, is_user_comment
 
 
-def read_tags(path: str) -> tuple[TagData, ID3Version]:
-    """Read ID3 tags from an MP3 file. Returns (TagData, ID3Version)."""
+def load_id3(path: str) -> ID3 | None:
+    """Load the raw ID3 tags, or None if there are none or they are unreadable."""
     try:
-        tags = ID3(path)
+        return ID3(path)
+    except Exception:
+        return None
+
+
+def read_tags(path: str, loaded: ID3 | None = None) -> tuple[TagData, ID3Version]:
+    """
+    Read ID3 tags from an MP3 file. Returns (TagData, ID3Version).
+    Pass already loaded tags to avoid reading the file again.
+    """
+    try:
+        tags = loaded if loaded is not None else ID3(path)
         version_tuple = tags.version  # e.g. (2, 3, 0) or (2, 4, 0)
         if version_tuple[0] == 1:
             id3_ver = ID3Version.V1_1

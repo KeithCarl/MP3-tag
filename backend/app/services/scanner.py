@@ -5,7 +5,8 @@ from app.config import settings
 from app.dependencies import register_file, make_file_id
 from app.models.file_info import MP3FileInfo, FolderNode, ID3Version, TagData
 from app.services.backup_service import backup_exists
-from app.services.tag_reader import read_tags, read_audio_info
+from app.services.cover_service import cover_id
+from app.services.tag_reader import load_id3, read_tags, read_audio_info
 from app.utils.path_guard import validate_path
 
 
@@ -74,8 +75,9 @@ def _build_file_info(fpath: str) -> MP3FileInfo:
     except Exception:
         duration, bitrate = 0.0, 0
 
+    id3 = load_id3(fpath)
     try:
-        tag_data, id3_ver = read_tags(fpath)
+        tag_data, id3_ver = read_tags(fpath, id3)
     except Exception:
         tag_data = TagData()
         id3_ver = ID3Version.NONE
@@ -96,6 +98,7 @@ def _build_file_info(fpath: str) -> MP3FileInfo:
         id3_version=id3_ver,
         tags=tag_data,
         has_backup=backup_exists(fpath),
+        cover_id=cover_id(id3),
     )
 
 
