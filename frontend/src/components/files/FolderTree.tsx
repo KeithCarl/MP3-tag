@@ -16,11 +16,13 @@ interface FolderTreeProps {
   folders: FolderNode[];
   onScan: (paths: string[]) => void;
   isScanning?: boolean;
+  /** Folders whose songs are in the list now. */
+  loadedPaths: string[];
 }
 
 const newState = (): NodeState => ({ checked: false, expanded: false, children: null, loadingChildren: false });
 
-export function FolderTree({ root, folders, onScan, isScanning }: FolderTreeProps) {
+export function FolderTree({ root, folders, onScan, isScanning, loadedPaths }: FolderTreeProps) {
   const rootNodes = [root];
   const [nodeStates, setNodeStates] = useState<Record<string, NodeState>>(() => ({
     ...Object.fromEntries(folders.map((n) => [n.path, newState()])),
@@ -70,6 +72,11 @@ export function FolderTree({ root, folders, onScan, isScanning }: FolderTreeProp
     }
   }, [nodeStates]);
 
+  const openFolder = (node: FolderNode) => {
+    onScan([node.path]);
+    if (node.has_subdirs && !nodeStates[node.path]?.expanded) void toggleExpand(node);
+  };
+
   const toggleCheck = useCallback((path: string) => {
     setNodeStates((prev) => ({ ...prev, [path]: { ...prev[path], checked: !prev[path]?.checked } }));
   }, []);
@@ -86,7 +93,7 @@ export function FolderTree({ root, folders, onScan, isScanning }: FolderTreeProp
     return (
       <div key={node.path}>
         <div
-          className="flex items-center gap-1 py-1 px-2 rounded hover:bg-gray-700 cursor-pointer"
+          className={`flex items-center gap-1 px-2 rounded ${loadedPaths.includes(node.path) ? 'bg-blue-900/50' : 'hover:bg-gray-700'}`}
           style={{ paddingLeft: `${depth * 16 + 8}px` }}
         >
           <button
@@ -105,13 +112,20 @@ export function FolderTree({ root, folders, onScan, isScanning }: FolderTreeProp
             checked={state.checked}
             onChange={() => toggleCheck(node.path)}
             aria-label={`Scan ${node.name}`}
+            title="Tick several folders to load them together"
             className="h-4 w-4 rounded border-gray-500 accent-blue-500"
           />
-          {state.expanded ? <FolderOpen className="h-4 w-4 text-blue-400" /> : <Folder className="h-4 w-4 text-blue-400" />}
-          <span className="text-sm text-gray-200 ml-1">{node.name}</span>
-          {node.mp3_count > 0 && (
-            <span className="text-xs text-gray-400 ml-auto">({node.mp3_count} mp3s)</span>
-          )}
+          <button
+            onClick={() => openFolder(node)}
+            title={`Show the songs in ${node.name}, including its subfolders`}
+            className="flex-1 min-w-0 flex items-center gap-1 py-1 text-left"
+          >
+            {state.expanded ? <FolderOpen className="h-4 w-4 text-blue-400 flex-shrink-0" /> : <Folder className="h-4 w-4 text-blue-400 flex-shrink-0" />}
+            <span className="text-sm text-gray-200 ml-1 truncate">{node.name}</span>
+            {node.mp3_count > 0 && (
+              <span className="text-xs text-gray-400 ml-auto whitespace-nowrap">({node.mp3_count} mp3s)</span>
+            )}
+          </button>
         </div>
         {state.expanded && state.children && state.children.map((c) => renderNode(c, depth + 1))}
       </div>

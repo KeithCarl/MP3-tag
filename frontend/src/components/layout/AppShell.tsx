@@ -24,6 +24,7 @@ export function AppShell() {
   const [tree, setTree] = useState<{ root: FolderNode; nodes: FolderNode[] } | null>(null);
   const [treeLoading, setTreeLoading] = useState(false);
   const [scanLoading, setScanLoading] = useState(false);
+  const [loadedPaths, setLoadedPaths] = useState<string[]>([]);
   const [scanCount, setScanCount] = useState(0);
   const abortRef = useRef<AbortController | null>(null);
   const filesBufRef = useRef<MP3FileInfo[]>([]);
@@ -42,10 +43,12 @@ export function AppShell() {
 
   const handleScan = async (paths: string[]) => {
     abortRef.current?.abort();
-    abortRef.current = new AbortController();
+    const controller = new AbortController();
+    abortRef.current = controller;
 
     setScanLoading(true);
     setScanCount(0);
+    setLoadedPaths(paths);
     filesBufRef.current = [];
     setFiles([]);
 
@@ -69,7 +72,7 @@ export function AppShell() {
             }
           }
         },
-        abortRef.current.signal,
+        controller.signal,
       );
       setFiles([...filesBufRef.current]);
     } catch (e) {
@@ -77,7 +80,8 @@ export function AppShell() {
         addToast(e instanceof Error ? e.message : 'Scan failed', 'error');
       }
     } finally {
-      setScanLoading(false);
+      // A newer scan may have replaced this one
+      if (abortRef.current === controller) setScanLoading(false);
     }
   };
 
@@ -96,13 +100,14 @@ export function AppShell() {
         )}
         {tree !== null && (
           <div className="flex-1 overflow-hidden flex flex-col min-h-0">
-            <p className="text-xs text-gray-400 mb-2">Select folders to scan:</p>
+            <p className="text-xs text-gray-400 mb-2">Click a folder to show its songs, or tick several:</p>
             <div className="flex-1 overflow-y-auto">
               <FolderTree
                 root={tree.root}
                 folders={tree.nodes}
                 onScan={(paths) => guard(() => void handleScan(paths))}
                 isScanning={scanLoading}
+                loadedPaths={loadedPaths}
               />
             </div>
             {scanLoading && (
