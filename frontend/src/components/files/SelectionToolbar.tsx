@@ -11,7 +11,7 @@ export function SelectionToolbar() {
   if (count === 0) return null;
 
   return (
-    <div className="bg-gray-800 border-t border-gray-700 px-4 py-2 flex items-center gap-2">
+    <div className="bg-gray-800 border-t border-gray-700 px-3 py-1.5 flex items-center gap-2">
       <span className="text-sm text-gray-400 mr-2">{count} selected:</span>
       <button onClick={() => setPanel('rename')} className="flex items-center gap-1 px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded text-sm text-gray-200">
         <FileEdit className="h-4 w-4" /> Rename

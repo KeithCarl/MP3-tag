@@ -16,7 +16,7 @@ function ID3Badge({ version }: { version: string }) {
     none: 'bg-gray-600 text-gray-300',
   };
   return (
-    <span className={`px-1.5 py-0.5 rounded text-xs font-mono ${colors[version] ?? colors.none}`}>
+    <span className={`block w-fit px-1 rounded text-xs font-mono ${colors[version] ?? colors.none}`}>
       {version}
     </span>
   );
@@ -35,27 +35,27 @@ export const FileRow = memo(function FileRow({ file, selected, onRowClick, onChe
       className={`border-b border-gray-700 cursor-pointer select-none ${selected ? 'bg-blue-900/40' : 'hover:bg-gray-800'}`}
       onClick={(e) => onRowClick(file.file_id, e)}
     >
-      <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
+      <td className="px-2 py-1" onClick={(e) => e.stopPropagation()}>
         <input
           type="checkbox"
           aria-label={`Select ${file.filename}`}
           checked={selected}
           onClick={(e) => onCheckbox(file.file_id, e)}
           readOnly
-          className="h-4 w-4 accent-blue-500"
+          className="block h-3.5 w-3.5 accent-blue-500"
         />
       </td>
-      <td className="px-3 py-2 text-sm text-gray-200 max-w-64 truncate" title={file.filename}>{file.filename}</td>
-      <td className="px-3 py-2 text-sm text-gray-300 max-w-48 truncate" title={file.tags.track_number ?? ''}>{file.tags.track_number ?? ''}</td>
-      <td className="px-3 py-2 text-sm text-gray-300 max-w-48 truncate" title={file.tags.title ?? ''}>{file.tags.title ?? ''}</td>
-      <td className="px-3 py-2 text-sm text-gray-300 max-w-48 truncate" title={file.tags.artist ?? ''}>{file.tags.artist ?? ''}</td>
-      <td className="px-3 py-2 text-sm text-gray-300 max-w-48 truncate" title={file.tags.album ?? ''}>{file.tags.album ?? ''}</td>
-      <td className="px-3 py-2 text-sm text-gray-300 max-w-48 truncate" title={file.tags.album_artist ?? ''}>{file.tags.album_artist ?? ''}</td>
-      <td className="px-3 py-2 text-sm text-gray-300 max-w-48 truncate" title={file.tags.year ?? ''}>{file.tags.year ?? ''}</td>
-      <td className="px-3 py-2 text-sm text-gray-300 max-w-48 truncate" title={file.tags.genre ?? ''}>{file.tags.genre ?? ''}</td>
-      <td className="px-3 py-2 whitespace-nowrap"><ID3Badge version={file.id3_version} /></td>
-      <td className="px-3 py-2 text-sm text-gray-400">{formatDuration(file.duration_seconds)}</td>
-      <td className="px-3 py-2 text-sm text-gray-500 max-w-48 truncate" title={file.path}>{file.path}</td>
+      <td className="px-2 py-1 text-sm text-gray-200 max-w-64 truncate" title={file.filename}>{file.filename}</td>
+      <td className="px-2 py-1 text-sm text-gray-300 max-w-48 truncate" title={file.tags.track_number ?? ''}>{file.tags.track_number ?? ''}</td>
+      <td className="px-2 py-1 text-sm text-gray-300 max-w-48 truncate" title={file.tags.title ?? ''}>{file.tags.title ?? ''}</td>
+      <td className="px-2 py-1 text-sm text-gray-300 max-w-48 truncate" title={file.tags.artist ?? ''}>{file.tags.artist ?? ''}</td>
+      <td className="px-2 py-1 text-sm text-gray-300 max-w-48 truncate" title={file.tags.album ?? ''}>{file.tags.album ?? ''}</td>
+      <td className="px-2 py-1 text-sm text-gray-300 max-w-48 truncate" title={file.tags.album_artist ?? ''}>{file.tags.album_artist ?? ''}</td>
+      <td className="px-2 py-1 text-sm text-gray-300 max-w-48 truncate" title={file.tags.year ?? ''}>{file.tags.year ?? ''}</td>
+      <td className="px-2 py-1 text-sm text-gray-300 max-w-48 truncate" title={file.tags.genre ?? ''}>{file.tags.genre ?? ''}</td>
+      <td className="px-2 py-1 whitespace-nowrap"><ID3Badge version={file.id3_version} /></td>
+      <td className="px-2 py-1 text-sm text-gray-400">{formatDuration(file.duration_seconds)}</td>
+      <td className="px-2 py-1 text-sm text-gray-400 max-w-48 truncate" title={file.path}>{file.path}</td>
     </tr>
   );
 });

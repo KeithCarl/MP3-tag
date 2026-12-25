@@ -17,7 +17,7 @@ export function FileFilter({ shown }: { shown: number }) {
   };
 
   return (
-    <div className="flex items-center gap-2 px-4 py-2 border-b border-gray-700">
+    <div className="flex items-center gap-2 px-3 py-1.5 border-b border-gray-700">
       <Search className="h-4 w-4 text-gray-400 flex-shrink-0" />
       <input
         type="text"

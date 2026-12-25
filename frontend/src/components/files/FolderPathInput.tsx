@@ -19,12 +19,12 @@ export function FolderPathInput({ onSubmit, isLoading }: FolderPathInputProps) {
         placeholder="All music"
         aria-label="Folder"
         title="Leave empty to see all your music, or type a folder"
-        className="flex-1 min-w-0 bg-gray-700 text-gray-100 rounded px-3 py-2 text-sm border border-gray-600 focus:outline-none focus:border-blue-500"
+        className="flex-1 min-w-0 bg-gray-700 text-gray-100 rounded px-2 py-1.5 text-sm border border-gray-600 focus:outline-none focus:border-blue-500"
       />
       <button
         disabled={isLoading}
         onClick={() => onSubmit(path.trim())}
-        className="px-4 py-2 bg-blue-600 text-white rounded text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
+        className="px-3 py-1.5 bg-blue-600 text-white rounded text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
       >
         Browse
       </button>

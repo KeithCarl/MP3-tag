@@ -52,19 +52,19 @@ export function FileTable({ emptyMessage }: { emptyMessage: string }) {
         <table className="w-full text-left border-collapse">
           <thead className="bg-gray-800 sticky top-0">
             <tr>
-              <th className="px-3 py-2 w-8">
+              <th className="px-2 py-1.5 w-8">
                 <input
                   type="checkbox"
                   aria-label="Select all shown files"
                   checked={allSelected}
                   onChange={() => guard(allSelected ? clearSelection : selectAll)}
-                  className="h-4 w-4 accent-blue-500"
+                  className="block h-3.5 w-3.5 accent-blue-500"
                 />
               </th>
               {COLUMNS.map(({ field, label }) => (
                 <th
                   key={field}
-                  className="px-3 py-2 text-left text-xs text-gray-400 uppercase cursor-pointer hover:text-gray-200 whitespace-nowrap"
+                  className="px-2 py-1.5 text-left text-xs text-gray-400 uppercase cursor-pointer hover:text-gray-200 whitespace-nowrap"
                   onClick={() => toggleSort(field)}
                 >
                   <span className="flex items-center gap-1">

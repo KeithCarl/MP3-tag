@@ -125,6 +125,8 @@ Streaming scan: `POST /api/v1/files/scan-stream` returns SSE events (`{type: "fi
 - **`components/rename/`** — Template and regex rename, preview table
 - **`components/musicbrainz/`** — MusicBrainz search + batch apply panel
 
+Sizing: the layout is compact. `index.css` sets the base size to 87.5%, which scales all text and spacing; change it there, not per component.
+
 API base URL is set via `VITE_API_BASE_URL` env var (falls back to `http://localhost:8000`).
 
 ## Environment Variables

@@ -113,12 +113,12 @@ export function FolderTree({ root, folders, onScan, isScanning, loadedPaths }: F
             onChange={() => toggleCheck(node.path)}
             aria-label={`Scan ${node.name}`}
             title="Tick several folders to load them together"
-            className="h-4 w-4 rounded border-gray-500 accent-blue-500"
+            className="h-3.5 w-3.5 rounded border-gray-500 accent-blue-500"
           />
           <button
             onClick={() => openFolder(node)}
             title={`Show the songs in ${node.name}, including its subfolders`}
-            className="flex-1 min-w-0 flex items-center gap-1 py-1 text-left"
+            className="flex-1 min-w-0 flex items-center gap-1 py-0.5 text-left"
           >
             {state.expanded ? <FolderOpen className="h-4 w-4 text-blue-400 flex-shrink-0" /> : <Folder className="h-4 w-4 text-blue-400 flex-shrink-0" />}
             <span className="text-sm text-gray-200 ml-1 truncate">{node.name}</span>
@@ -147,7 +147,7 @@ export function FolderTree({ root, folders, onScan, isScanning, loadedPaths }: F
         <button
           disabled={selectedPaths.length === 0 || isScanning}
           onClick={() => onScan(selectedPaths)}
-          className="w-full py-2 bg-blue-600 text-white rounded text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
+          className="w-full py-1.5 bg-blue-600 text-white rounded text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
         >
           {isScanning ? 'Scanning...' : `Scan Selected (${selectedPaths.length} folder${selectedPaths.length !== 1 ? 's' : ''})`}
         </button>

@@ -140,14 +140,14 @@ function PanelContent({ files }: { files: MP3FileInfo[] }) {
 
   return (
     <>
-      <div className="px-4 py-3 border-b border-gray-700">
+      <div className="px-3 py-2 border-b border-gray-700">
         <h2 className="font-semibold text-sm text-gray-100 truncate" title={files[0].filename}>
           {files.length === 1 ? files[0].filename : `${files.length} files selected`}
         </h2>
         {files.length > 1 && <p className="text-xs text-gray-400">&lt;keep&gt; means the files differ and stay as they are.</p>}
       </div>
 
-      <fieldset disabled={busy} className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-3">
+      <fieldset disabled={busy} className="flex-1 min-h-0 overflow-y-auto p-3 flex flex-col gap-2.5">
         <CoverArt
           files={files}
           busy={busy}
@@ -157,7 +157,7 @@ function PanelContent({ files }: { files: MP3FileInfo[] }) {
           onApply={handleCover}
           onError={(message) => addToast(message, 'error')}
         />
-        <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+        <div className="grid grid-cols-2 gap-x-2 gap-y-1.5">
           {FIELDS.map(({ field, label, half, multiline }) => (
             <div key={field} className={half ? '' : 'col-span-2'}>
               <TagField
@@ -187,7 +187,7 @@ function PanelContent({ files }: { files: MP3FileInfo[] }) {
         )}
       </fieldset>
 
-      <div className="p-3 border-t border-gray-700 flex items-center justify-end gap-2">
+      <div className="px-3 py-2 border-t border-gray-700 flex items-center justify-end gap-2">
         {busy && <><LoadingSpinner size="sm" /><span className="text-xs text-gray-400 mr-auto">{Math.round(progress * 100)}%</span></>}
         {dirty && !busy && <button onClick={clearEdits} className="mr-auto text-xs text-gray-400 underline hover:text-gray-200">Undo all</button>}
         <button onClick={handlePreview} disabled={!dirty || busy} className="px-3 py-1.5 bg-gray-600 hover:bg-gray-500 text-gray-200 rounded text-sm disabled:opacity-50">

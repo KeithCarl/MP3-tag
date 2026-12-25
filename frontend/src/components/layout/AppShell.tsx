@@ -99,7 +99,7 @@ export function AppShell() {
   return (
     <div className="flex h-screen bg-gray-900 text-gray-100">
       {/* Sidebar */}
-      <aside className="w-72 bg-gray-800 border-r border-gray-700 flex flex-col p-4 gap-4 flex-shrink-0">
+      <aside className="w-72 bg-gray-800 border-r border-gray-700 flex flex-col p-3 gap-3 flex-shrink-0">
         <div>
           <h1 className="text-lg font-bold text-blue-400 mb-3">MP3 Tag Editor</h1>
           <FolderPathInput onSubmit={handleBrowse} isLoading={treeLoading} />
@@ -133,7 +133,7 @@ export function AppShell() {
       {/* Main content */}
       <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
         {activePanel && selectedIds.size > 0 && (
-          <div className="p-4 border-b border-gray-700 overflow-y-auto max-h-[60vh]">
+          <div className="p-3 border-b border-gray-700 overflow-y-auto max-h-[60vh]">
             {activePanel === 'rename' && <RenamePanel />}
             {activePanel === 'filename-tags' && <FilenameTagsPanel />}
             {activePanel === 'actions' && <ActionsPanel />}
