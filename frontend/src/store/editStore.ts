@@ -1,17 +1,14 @@
 import { create } from 'zustand';
-import type { ID3VersionOption } from '../api/tagsApi';
-import type { TagData } from '../types/mp3File';
+import type { Edits } from '../types/frames';
 
 interface EditStore {
   /** Unsaved changes for the selected files. A missing field is kept, '' removes the tag. */
-  edits: TagData;
-  version: ID3VersionOption;
+  edits: Edits;
   backup: boolean;
   /** Action waiting for the user to confirm that unsaved changes may be discarded. */
   pendingAction: (() => void) | null;
-  setEdit: (field: keyof TagData, value: string | undefined) => void;
+  setEdit: (field: string, value: string | undefined) => void;
   clearEdits: () => void;
-  setVersion: (v: ID3VersionOption) => void;
   setBackup: (v: boolean) => void;
   /** Runs the action now, or after confirmation if it would lose unsaved changes. */
   guard: (action: () => void) => void;
@@ -20,7 +17,6 @@ interface EditStore {
 
 export const useEditStore = create<EditStore>((set, get) => ({
   edits: {},
-  version: 'id3v2.4',
   backup: true,
   pendingAction: null,
   setEdit: (field, value) =>
@@ -31,7 +27,6 @@ export const useEditStore = create<EditStore>((set, get) => ({
       return { edits };
     }),
   clearEdits: () => set({ edits: {} }),
-  setVersion: (version) => set({ version }),
   setBackup: (backup) => set({ backup }),
   guard: (action) => {
     if (Object.keys(get().edits).length === 0) action();

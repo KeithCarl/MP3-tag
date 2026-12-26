@@ -19,13 +19,12 @@ def test_every_field_has_a_frame():
     assert set(TAG_FRAMES) == set(TagData.model_fields)
 
 
-@pytest.mark.parametrize("version", [ID3Version.V2_3, ID3Version.V2_4])
-def test_all_fields_round_trip_and_clear(sample_mp3, version):
+def test_all_fields_round_trip_and_clear(sample_mp3):
     path = str(sample_mp3)
-    write_tags(path, TagData(**VALUES), version, False, False)
-    assert read_tags(path) == (TagData(**VALUES), version)
+    write_tags(path, TagData(**VALUES), False, False)
+    assert read_tags(path) == (TagData(**VALUES), ID3Version.V2_4)
 
-    write_tags(path, TagData(**dict.fromkeys(VALUES, "")), version, False, False)
+    write_tags(path, TagData(**dict.fromkeys(VALUES, "")), False, False)
     assert read_tags(path)[0] == TagData()
 
 
@@ -36,9 +35,9 @@ def test_itunes_technical_comments_are_hidden_and_kept(sample_mp3):
     tags.save(path)
     assert read_tags(path)[0].comment is None
 
-    write_tags(path, TagData(comment="Mine"), ID3Version.V2_4, False, False)
+    write_tags(path, TagData(comment="Mine"), False, False)
     assert read_tags(path)[0].comment == "Mine"
-    write_tags(path, TagData(comment=""), ID3Version.V2_4, False, False)
+    write_tags(path, TagData(comment=""), False, False)
     assert str(ID3(path)["COMM:iTunNORM:eng"]) == "000A"
 
 

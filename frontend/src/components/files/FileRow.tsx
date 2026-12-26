@@ -1,7 +1,8 @@
 import { memo } from 'react';
 import type { MouseEvent } from 'react';
 import { Pause, Play } from 'lucide-react';
-import { formatDuration } from '../../types/duration';
+import type { ColumnId } from '../../store/columnStore';
+import { columnText } from '../../store/visibleFiles';
 import type { MP3FileInfo } from '../../types/mp3File';
 
 function ID3Badge({ version }: { version: string }) {
@@ -20,6 +21,7 @@ function ID3Badge({ version }: { version: string }) {
 
 interface FileRowProps {
   file: MP3FileInfo;
+  columns: ColumnId[];
   selected: boolean;
   /** Waiting for a change to be saved. */
   saving: boolean;
@@ -29,9 +31,10 @@ interface FileRowProps {
   onPlay: (file: MP3FileInfo) => void;
 }
 
-export const FileRow = memo(function FileRow({ file, selected, saving, playing, onRowClick, onCheckbox, onPlay }: FileRowProps) {
+export const FileRow = memo(function FileRow({ file, columns, selected, saving, playing, onRowClick, onCheckbox, onPlay }: FileRowProps) {
   return (
     <tr
+      data-row
       className={`border-b border-gray-700 cursor-pointer select-none ${selected ? 'bg-blue-900/40' : 'hover:bg-gray-800'} ${saving ? 'opacity-50' : ''}`}
       title={saving ? 'Being saved' : undefined}
       onClick={(e) => onRowClick(file.file_id, e)}
@@ -55,17 +58,17 @@ export const FileRow = memo(function FileRow({ file, selected, saving, playing, 
           </button>
         </div>
       </td>
-      <td className="px-2 py-1 text-sm text-gray-200 max-w-64 truncate" title={file.filename}>{file.filename}</td>
-      <td className="px-2 py-1 text-sm text-gray-300 max-w-48 truncate" title={file.tags.track_number ?? ''}>{file.tags.track_number ?? ''}</td>
-      <td className="px-2 py-1 text-sm text-gray-300 max-w-48 truncate" title={file.tags.title ?? ''}>{file.tags.title ?? ''}</td>
-      <td className="px-2 py-1 text-sm text-gray-300 max-w-48 truncate" title={file.tags.artist ?? ''}>{file.tags.artist ?? ''}</td>
-      <td className="px-2 py-1 text-sm text-gray-300 max-w-48 truncate" title={file.tags.album ?? ''}>{file.tags.album ?? ''}</td>
-      <td className="px-2 py-1 text-sm text-gray-300 max-w-48 truncate" title={file.tags.album_artist ?? ''}>{file.tags.album_artist ?? ''}</td>
-      <td className="px-2 py-1 text-sm text-gray-300 max-w-48 truncate" title={file.tags.year ?? ''}>{file.tags.year ?? ''}</td>
-      <td className="px-2 py-1 text-sm text-gray-300 max-w-48 truncate" title={file.tags.genre ?? ''}>{file.tags.genre ?? ''}</td>
-      <td className="px-2 py-1 whitespace-nowrap"><ID3Badge version={file.id3_version} /></td>
-      <td className="px-2 py-1 text-sm text-gray-400">{formatDuration(file.duration_seconds)}</td>
-      <td className="px-2 py-1 text-sm text-gray-400 max-w-48 truncate" title={file.path}>{file.path}</td>
+      {columns.map((id) => {
+        if (id === 'id3_version') return <td key={id} className="px-2 py-1 overflow-hidden"><ID3Badge version={file.id3_version} /></td>;
+        const text = columnText(file, id);
+        return (
+          <td key={id} className={`px-2 py-1 text-sm truncate ${id === 'filename' ? 'text-gray-200' : 'text-gray-300'}`} title={text}>
+            {text.replaceAll('\n', ' / ')}
+          </td>
+        );
+      })}
+      {/* Takes the space that is left */}
+      <td />
     </tr>
   );
 });

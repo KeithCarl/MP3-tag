@@ -9,6 +9,7 @@ from app.dependencies import register_file, make_file_id
 from app.models.file_info import MP3FileInfo, FolderNode, ID3Version, TagData
 from app.services.backup_service import backup_exists
 from app.services.cover_service import cover_id
+from app.services.frame_service import read_frames
 from app.services.tag_reader import load_id3, read_tags, read_audio_info
 from app.utils.path_guard import validate_path
 
@@ -82,8 +83,11 @@ def iter_mp3_paths(paths: list[str], max_depth: int) -> Iterator[str]:
                     yield os.path.join(root, name)
 
 
-def _build_file_info(fpath: str) -> MP3FileInfo:
-    """Build MP3FileInfo for a given file path, registering it."""
+def _build_file_info(fpath: str, full: bool = False) -> MP3FileInfo:
+    """
+    Build MP3FileInfo for a given file path, registering it.
+    Long texts in frames are cut unless `full`.
+    """
     file_id = register_file(fpath)
     stat = os.stat(fpath)
     size_bytes = stat.st_size
@@ -115,6 +119,7 @@ def _build_file_info(fpath: str) -> MP3FileInfo:
         bitrate_kbps=bitrate,
         id3_version=id3_ver,
         tags=tag_data,
+        frames=read_frames(id3, full),
         has_backup=backup_exists(fpath),
         cover_id=cover_id(id3),
     )

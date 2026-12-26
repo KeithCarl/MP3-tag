@@ -1,30 +1,41 @@
+import { isTagField } from '../types/frames';
+import { formatDuration } from '../types/duration';
 import type { MP3FileInfo } from '../types/mp3File';
+import { useColumnStore } from './columnStore';
+import type { ColumnId } from './columnStore';
 
-const TAG_COLUMNS = ['track_number', 'title', 'artist', 'album_artist', 'album', 'year', 'genre'] as const;
+/** Searched by the filter even if their column is hidden. */
+const ALWAYS_SEARCHED: ColumnId[] = ['filename', 'path', 'track_number', 'title', 'artist', 'album_artist', 'album', 'year', 'genre'];
 
-export type SortField = (typeof TAG_COLUMNS)[number] | 'filename' | 'id3_version' | 'duration_seconds' | 'path';
 export type SortDir = 'asc' | 'desc';
 
 export interface ViewOptions {
   filter: string;
-  sortField: SortField;
+  sortField: ColumnId;
   sortDir: SortDir;
 }
 
 // `numeric` puts track 2 before track 10
 const collator = new Intl.Collator(undefined, { numeric: true });
 
-function columnText(file: MP3FileInfo, field: SortField): string {
-  if (field === 'filename' || field === 'path' || field === 'id3_version') return file[field] ?? '';
-  if (field === 'duration_seconds') return String(file.duration_seconds);
-  return file.tags[field] ?? '';
+/** The text of a file in a column. Several values are on separate lines. */
+export function columnText(file: MP3FileInfo, id: ColumnId): string {
+  if (isTagField(id)) return file.tags[id] ?? '';
+  if (id === 'filename' || id === 'path' || id === 'id3_version') return file[id] ?? '';
+  if (id === 'duration_seconds') return formatDuration(file.duration_seconds);
+  return file.frames[id]?.text ?? '';
 }
 
-/** The files as shown on screen: filtered, then sorted. */
-export function getVisibleFiles(files: MP3FileInfo[], { filter, sortField, sortDir }: ViewOptions): MP3FileInfo[] {
+/** The files as shown on screen: filtered, then sorted. The filter also searches the shown columns. */
+export function getVisibleFiles(
+  files: MP3FileInfo[],
+  { filter, sortField, sortDir }: ViewOptions,
+  shown: ColumnId[] = useColumnStore.getState().shown,
+): MP3FileInfo[] {
   const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
+  const searched = [...new Set([...ALWAYS_SEARCHED, ...shown.filter((id) => id !== 'duration_seconds' && id !== 'id3_version')])];
   const matches = (f: MP3FileInfo) => {
-    const text = [f.filename, f.path, ...TAG_COLUMNS.map((c) => f.tags[c])].join('\n').toLowerCase();
+    const text = searched.map((id) => columnText(f, id)).join('\n').toLowerCase();
     return words.every((w) => text.includes(w));
   };
   const sign = sortDir === 'asc' ? 1 : -1;

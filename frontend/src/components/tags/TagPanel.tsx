@@ -5,12 +5,13 @@ import { useUIStore } from '../../store/uiStore';
 import { useJobStore, useSelectionPending } from '../../store/jobStore';
 import { tagsApi } from '../../api/tagsApi';
 import { backupApi } from '../../api/backupApi';
+import type { Edits } from '../../types/frames';
 import type { MP3FileInfo, TagData } from '../../types/mp3File';
 import type { TagDiffResult } from '../../types/musicbrainz';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { CoverArt } from './CoverArt';
 import { DryRunDiff } from './DryRunDiff';
-import { ID3VersionSelector } from './ID3VersionSelector';
+import { FrameList } from './FrameList';
 import { TagField } from './TagField';
 
 const FIELDS: { field: keyof TagData; label: string; half?: boolean; multiline?: boolean }[] = [
@@ -50,10 +51,9 @@ export function TagPanel() {
 }
 
 function PanelContent({ files }: { files: MP3FileInfo[] }) {
-  const { edits, setEdit, clearEdits, version, setVersion, backup, setBackup } = useEditStore();
+  const { edits, setEdit, clearEdits, backup, setBackup } = useEditStore();
   const { addToast } = useUIStore();
-  const [versionPicked, setVersionPicked] = useState(false);
-  const [preview, setPreview] = useState<{ edits: TagData; diffs: TagDiffResult[] } | null>(null);
+  const [preview, setPreview] = useState<{ edits: Edits; diffs: TagDiffResult[] } | null>(null);
   const [confirmRestore, setConfirmRestore] = useState(false);
 
   const fileIds = files.map((f) => f.file_id);
@@ -70,7 +70,7 @@ function PanelContent({ files }: { files: MP3FileInfo[] }) {
 
   const handlePreview = async () => {
     try {
-      setPreview({ edits, diffs: await tagsApi.preview({ file_ids: fileIds, tags: edits, version }) });
+      setPreview({ edits, diffs: await tagsApi.preview({ file_ids: fileIds, tags: edits }) });
     } catch (e) {
       addToast(e instanceof Error ? e.message : 'Preview failed', 'error');
     }
@@ -84,12 +84,11 @@ function PanelContent({ files }: { files: MP3FileInfo[] }) {
       tags,
       summary: (n) => `Saved ${count(n)}`,
       work: async (id) => {
-        const [result] = await tagsApi.batchWrite({ file_ids: [id], tags, version, backup });
+        const [result] = await tagsApi.batchWrite({ file_ids: [id], tags, backup });
         if (!result.success) throw new Error(`${result.filename}: ${result.error}`);
       },
     });
     clearEdits();
-    setVersionPicked(false);
   };
 
   const handleCover = (work: (fileId: string) => Promise<void>) => {
@@ -135,13 +134,13 @@ function PanelContent({ files }: { files: MP3FileInfo[] }) {
                 label={label}
                 multiline={multiline}
                 original={originals[field]}
-                edit={edits[field] ?? undefined}
+                edit={edits[field]}
                 onEdit={(v) => setEdit(field, v)}
               />
             </div>
           ))}
         </div>
-        <ID3VersionSelector value={version} onChange={(v) => { setVersion(v); setVersionPicked(true); }} />
+        <FrameList files={files} pending={pending} edits={edits} onEdit={setEdit} />
         <label className="flex items-center gap-2 text-sm text-gray-300 cursor-pointer">
           <input type="checkbox" checked={backup} onChange={(e) => setBackup(e.target.checked)} className="accent-blue-500" />
           Keep a backup of the original
@@ -164,7 +163,7 @@ function PanelContent({ files }: { files: MP3FileInfo[] }) {
         <button onClick={handlePreview} disabled={!dirty || busy} className="px-3 py-1.5 bg-gray-600 hover:bg-gray-500 text-gray-200 rounded text-sm disabled:opacity-50">
           Preview
         </button>
-        <button onClick={handleSave} disabled={(!dirty && !versionPicked) || busy} className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded text-sm font-medium disabled:opacity-50">
+        <button onClick={handleSave} disabled={!dirty || busy} className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded text-sm font-medium disabled:opacity-50">
           Save
         </button>
       </div>

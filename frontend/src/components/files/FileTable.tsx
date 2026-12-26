@@ -1,33 +1,65 @@
-import { useCallback } from 'react';
+import { memo, useCallback, useRef } from 'react';
 import type { MouseEvent } from 'react';
-import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import { useFileStore, useVisibleFiles } from '../../store/fileStore';
 import { useEditStore } from '../../store/editStore';
 import { useJobStore } from '../../store/jobStore';
 import { usePlayerStore } from '../../store/playerStore';
-import type { SortField } from '../../store/visibleFiles';
+import { columnWidth, describeColumn, useColumnStore } from '../../store/columnStore';
+import type { ColumnId } from '../../store/columnStore';
+import { columnText } from '../../store/visibleFiles';
+import type { MP3FileInfo } from '../../types/mp3File';
+import { useRowWindow } from '../../hooks/useRowWindow';
+import { ColumnHeader } from './ColumnHeader';
 import { FileFilter } from './FileFilter';
 import { FileRow } from './FileRow';
 
-const COLUMNS: { field: SortField; label: string }[] = [
-  { field: 'filename', label: 'Filename' },
-  { field: 'track_number', label: 'Track' },
-  { field: 'title', label: 'Title' },
-  { field: 'artist', label: 'Artist' },
-  { field: 'album', label: 'Album' },
-  { field: 'album_artist', label: 'Album artist' },
-  { field: 'year', label: 'Year' },
-  { field: 'genre', label: 'Genre' },
-  { field: 'id3_version', label: 'ID3' },
-  { field: 'duration_seconds', label: 'Duration' },
-  { field: 'path', label: 'Path' },
-];
+const CHECKBOX_WIDTH = 52;
+const MAX_FIT = 1500;
+
+interface RowsProps {
+  files: MP3FileInfo[];
+  /** Only these rows are drawn, with empty space for the others. */
+  start: number;
+  end: number;
+  before: number;
+  after: number;
+  columns: ColumnId[];
+  selectedIds: Set<string>;
+  pending: Map<string, unknown>;
+  playingId: string | undefined;
+  onRowClick: (id: string, e: MouseEvent) => void;
+  onCheckbox: (id: string, e: MouseEvent) => void;
+  onPlay: (file: MP3FileInfo) => void;
+}
+
+// Memoized, so resizing a column does not go through all rows
+const Rows = memo(function Rows({ files, start, end, before, after, selectedIds, pending, playingId, ...rest }: RowsProps) {
+  return (
+    <tbody>
+      {before > 0 && <tr aria-hidden style={{ height: before }} />}
+      {files.slice(start, end).map((f) => (
+        <FileRow
+          key={f.file_id}
+          file={f}
+          selected={selectedIds.has(f.file_id)}
+          saving={pending.has(f.file_id)}
+          playing={f.file_id === playingId}
+          {...rest}
+        />
+      ))}
+      {after > 0 && <tr aria-hidden style={{ height: after }} />}
+    </tbody>
+  );
+});
 
 export function FileTable({ emptyMessage }: { emptyMessage: string }) {
   const { files, selectedIds, sortField, sortDir, toggleSort, selectAll, clearSelection } = useFileStore();
   const guard = useEditStore((s) => s.guard);
   const visible = useVisibleFiles();
   const pending = useJobStore((s) => s.pending);
+  const { shown, widths, setWidth } = useColumnStore();
+  const tableRef = useRef<HTMLTableElement>(null);
+  const { scrollRef, ...rowWindow } = useRowWindow(visible.length);
   const playingId = usePlayerStore((s) => (s.playing ? s.file?.file_id : undefined));
   const togglePlay = usePlayerStore((s) => s.toggle);
 
@@ -48,16 +80,34 @@ export function FileTable({ emptyMessage }: { emptyMessage: string }) {
   }
 
   const allSelected = visible.length > 0 && selectedIds.size === visible.length;
-  const SortIcon = sortDir === 'asc' ? ArrowUp : ArrowDown;
+
+  /** Makes a column as wide as its longest text. */
+  const fit = (id: string) => {
+    const table = tableRef.current;
+    const ctx = document.createElement('canvas').getContext('2d');
+    if (!table || !ctx) return;
+    const { fontFamily, fontSize } = getComputedStyle(table.querySelector('tr[data-row] td:nth-child(2)') ?? table);
+    ctx.font = `${fontSize} ${fontFamily}`;
+    let widest = ctx.measureText(describeColumn(id).name.toUpperCase()).width + 20;
+    for (const f of visible) widest = Math.max(widest, ctx.measureText(columnText(f, id).replaceAll('\n', ' / ')).width);
+    setWidth(id, Math.min(Math.ceil(widest) + 20, MAX_FIT));
+  };
+
+  const totalWidth = CHECKBOX_WIDTH + shown.reduce((sum, id) => sum + columnWidth(widths, id), 0);
 
   return (
     <>
       <FileFilter shown={visible.length} />
-      <div className="overflow-auto flex-1">
-        <table className="w-full text-left border-collapse">
-          <thead className="bg-gray-800 sticky top-0">
+      <div ref={scrollRef} className="overflow-auto flex-1">
+        <table ref={tableRef} className="w-full table-fixed text-left border-collapse" style={{ minWidth: totalWidth }}>
+          <colgroup>
+            <col style={{ width: CHECKBOX_WIDTH }} />
+            {shown.map((id) => <col key={id} style={{ width: columnWidth(widths, id) }} />)}
+            <col />
+          </colgroup>
+          <thead className="bg-gray-800 sticky top-0 z-10">
             <tr>
-              <th className="px-2 py-1.5 w-8">
+              <th className="px-2 py-1.5">
                 <input
                   type="checkbox"
                   aria-label="Select all shown files"
@@ -66,34 +116,31 @@ export function FileTable({ emptyMessage }: { emptyMessage: string }) {
                   className="block h-3.5 w-3.5 accent-blue-500"
                 />
               </th>
-              {COLUMNS.map(({ field, label }) => (
-                <th
-                  key={field}
-                  className="px-2 py-1.5 text-left text-xs text-gray-400 uppercase cursor-pointer hover:text-gray-200 whitespace-nowrap"
-                  onClick={() => toggleSort(field)}
-                >
-                  <span className="flex items-center gap-1">
-                    {label}
-                    {field === sortField ? <SortIcon className="h-3 w-3 text-blue-400" /> : <ArrowUpDown className="h-3 w-3" />}
-                  </span>
-                </th>
+              {shown.map((id) => (
+                <ColumnHeader
+                  key={id}
+                  id={id}
+                  width={columnWidth(widths, id)}
+                  sorted={id === sortField ? sortDir : null}
+                  onSort={toggleSort}
+                  onResize={setWidth}
+                  onFit={fit}
+                />
               ))}
+              <th />
             </tr>
           </thead>
-          <tbody>
-            {visible.map((f) => (
-              <FileRow
-                key={f.file_id}
-                file={f}
-                selected={selectedIds.has(f.file_id)}
-                saving={pending.has(f.file_id)}
-                playing={f.file_id === playingId}
-                onRowClick={handleRowClick}
-                onCheckbox={handleCheckbox}
-                onPlay={togglePlay}
-              />
-            ))}
-          </tbody>
+          <Rows
+            files={visible}
+            {...rowWindow}
+            columns={shown}
+            selectedIds={selectedIds}
+            pending={pending}
+            playingId={playingId}
+            onRowClick={handleRowClick}
+            onCheckbox={handleCheckbox}
+            onPlay={togglePlay}
+          />
         </table>
         {visible.length === 0 && <p className="text-center text-gray-500 py-16">No files match the filter.</p>}
       </div>

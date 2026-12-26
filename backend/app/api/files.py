@@ -100,8 +100,11 @@ async def scan_files(request: ScanRequest):
 
 
 @router.get("/{file_id}/tags", response_model=MP3FileInfo)
-def get_file_tags(file_id: str):
-    """Get tags for a file by its file_id (must be in registry from a prior scan)."""
+def get_file_tags(file_id: str, full: bool = False):
+    """
+    Get tags for a file by its file_id (must be in registry from a prior scan).
+    Long texts in native frames are cut unless `full`.
+    """
     registry = get_registry()
     if file_id not in registry:
         raise HTTPException(404, f"File '{file_id}' not found in registry")
@@ -111,4 +114,4 @@ def get_file_tags(file_id: str):
     if not p.exists():
         raise HTTPException(404, f"File no longer exists: {path}")
 
-    return scanner._build_file_info(path)
+    return scanner._build_file_info(path, full)

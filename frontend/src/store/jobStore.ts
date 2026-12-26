@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { filesApi } from '../api/filesApi';
-import type { MP3FileInfo, TagData } from '../types/mp3File';
+import type { Edits } from '../types/frames';
+import type { MP3FileInfo } from '../types/mp3File';
 import { useFileStore } from './fileStore';
 import { useUIStore } from './uiStore';
 
@@ -16,7 +17,7 @@ interface NewJob {
   /** Message when finished, such as "Saved 3 files". */
   summary: (count: number) => string;
   /** The new tags, if they are the same for all files. Shown in the tag panel until they are saved. */
-  tags?: TagData;
+  tags?: Edits;
   atOnce?: number;
 }
 
@@ -35,7 +36,7 @@ interface JobStore {
   /** Finished jobs are removed; failed ones stay until they are retried or dismissed. */
   jobs: Job[];
   /** Files that are not saved yet, with their new tags if known. They can't be changed meanwhile. */
-  pending: Map<string, TagData | undefined>;
+  pending: Map<string, Edits | undefined>;
   add: (job: NewJob) => void;
   /** Takes a waiting or failed job out of the queue. */
   remove: (key: number) => void;

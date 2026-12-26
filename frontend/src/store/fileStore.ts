@@ -3,7 +3,9 @@ import { create } from 'zustand';
 import type { MP3FileInfo } from '../types/mp3File';
 import { usePlayerStore } from './playerStore';
 import { getVisibleFiles } from './visibleFiles';
-import type { SortField, ViewOptions } from './visibleFiles';
+import { useColumnStore } from './columnStore';
+import type { ColumnId } from './columnStore';
+import type { ViewOptions } from './visibleFiles';
 
 interface FileStore extends ViewOptions {
   files: MP3FileInfo[];
@@ -19,7 +21,7 @@ interface FileStore extends ViewOptions {
   /** Swaps files for new versions, keyed by old file_id. The id may change. */
   replaceFiles: (updated: Map<string, MP3FileInfo>) => void;
   setFilter: (filter: string) => void;
-  toggleSort: (field: SortField) => void;
+  toggleSort: (field: ColumnId) => void;
   selectOnly: (id: string) => void;
   toggleSelect: (id: string) => void;
   selectRangeTo: (id: string) => void;
@@ -93,5 +95,9 @@ export const useFileStore = create<FileStore>((set) => ({
 
 export function useVisibleFiles(): MP3FileInfo[] {
   const { files, filter, sortField, sortDir } = useFileStore();
-  return useMemo(() => getVisibleFiles(files, { filter, sortField, sortDir }), [files, filter, sortField, sortDir]);
+  const shown = useColumnStore((s) => s.shown);
+  return useMemo(
+    () => getVisibleFiles(files, { filter, sortField, sortDir }, shown),
+    [files, filter, sortField, sortDir, shown],
+  );
 }

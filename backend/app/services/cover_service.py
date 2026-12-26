@@ -44,7 +44,7 @@ def read_cover(path: str) -> bytes | None:
 def write_cover(path: str, data: bytes | None, backup: bool = True) -> None:
     """
     Replace the cover, or remove it if data is None.
-    Other pictures (back cover, artist...), tags and the ID3 version are kept.
+    Other pictures (back cover, artist...) and tags are kept. Saved as ID3v2.4.
     """
     mime = None
     if data is not None:
@@ -56,11 +56,8 @@ def write_cover(path: str, data: bytes | None, backup: bool = True) -> None:
 
     try:
         tags = ID3(path)
-        # v2.2 cannot be written, so it becomes v2.3; v1 has no room for pictures
-        version = 3 if tags.version[:2] in ((2, 2), (2, 3)) else 4
     except ID3NoHeaderError:
         tags = ID3()
-        version = 4
 
     current = find_cover(tags)
     if data is None and current is None:
@@ -89,6 +86,4 @@ def write_cover(path: str, data: bytes | None, backup: bool = True) -> None:
             )
         )
 
-    if version == 3:
-        tags.update_to_v23()
-    tags.save(path, v2_version=version)
+    tags.save(path, v2_version=4)

@@ -44,10 +44,9 @@ def add_picture(path, kind, data, desc=""):
 # --- embedded covers ---
 
 
-@pytest.mark.parametrize("version", [ID3Version.V2_3, ID3Version.V2_4])
-def test_cover_round_trip_keeps_tags_and_version(song, version):
+def test_cover_round_trip_keeps_tags(song):
     _, path = song
-    write_tags(path, TagData(title="Å"), version, False, False)
+    write_tags(path, TagData(title="Å"), False, False)
     before = read_tags(path)
 
     cover_service.write_cover(path, PNG)

@@ -1,9 +1,10 @@
 from mutagen.id3 import COMM, ID3, ID3NoHeaderError, TDRC, USLT
 
-from app.models.file_info import TagData, ID3Version
+from app.models.file_info import TagData
 from app.models.responses import TagDiffField
 from app.services import tag_reader
 from app.services import backup_service
+from app.services import frame_service
 from app.services.tag_frames import TAG_FRAMES, is_user_comment
 
 
@@ -36,15 +37,16 @@ def _check_year(diff: list[TagDiffField]) -> None:
 def write_tags(
     path: str,
     tag_data: TagData,
-    version: ID3Version,
     dry_run: bool,
     backup: bool,
+    frames: dict[str, str] | None = None,
 ) -> list[TagDiffField]:
     """
-    Write tags to an MP3 file.
+    Write tags to an MP3 file, always as ID3v2.4.
 
     - None fields are skipped (null-means-skip)
     - Empty strings remove the tag
+    - `frames` are native frames by key, see frame_service
     - Unchanged fields are not touched
     - dry_run=True returns diff without saving
     - backup=True creates .bak before writing
@@ -53,9 +55,12 @@ def write_tags(
     current, _ = tag_reader.read_tags(path)
     diff = compute_diff(current, tag_data)
     _check_year(diff)
+    frame_diff, new_frames = frame_service.plan_changes(
+        tag_reader.load_id3(path) if frames else None, frames or {}
+    )
 
     if dry_run:
-        return diff
+        return diff + frame_diff
 
     if backup:
         backup_service.create_backup(path)
@@ -81,16 +86,9 @@ def write_tags(
         else:
             frame = frame_class(encoding=3, text=change.new_value)
         tags.add(frame)
+    frame_service.apply_changes(tags, new_frames)
 
     # Always pass path explicitly so newly-created ID3() knows where to save
-    if version == ID3Version.V1_1:
-        # v1.1 is too limited to stand alone, so it is written next to a v2.3 tag
-        tags.update_to_v23()
-        tags.save(path, v1=2, v2_version=3)
-    elif version == ID3Version.V2_3:
-        tags.update_to_v23()
-        tags.save(path, v2_version=3)
-    else:
-        tags.save(path, v2_version=4)
+    tags.save(path, v2_version=4)
 
-    return diff
+    return diff + frame_diff

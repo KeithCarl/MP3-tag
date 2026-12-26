@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from pydantic import BaseModel, Field
-from app.models.file_info import TagData, ID3Version
+from app.models.file_info import TagData
 
 
 class ScanRequest(BaseModel):
@@ -11,7 +11,8 @@ class ScanRequest(BaseModel):
 
 class TagWriteRequest(BaseModel):
     tags: TagData
-    version: ID3Version = ID3Version.V2_4
+    # Native frames by key, such as TBPM. Missing = keep, empty = remove
+    frames: dict[str, str] = {}
     dry_run: bool = False
     backup: bool = True
 
@@ -19,7 +20,8 @@ class TagWriteRequest(BaseModel):
 class BatchTagWriteRequest(BaseModel):
     file_ids: list[str]
     tags: TagData
-    version: ID3Version = ID3Version.V2_4
+    # Native frames by key, such as TBPM. Missing = keep, empty = remove
+    frames: dict[str, str] = {}
     dry_run: bool = False
     backup: bool = True
 

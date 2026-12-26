@@ -3,7 +3,6 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 
 from app.dependencies import get_registered_path
-from app.models.file_info import ID3Version
 from app.models.responses import TagWriteResult
 from app.models.transform import TransformRequest
 from app.services import actions_service, tag_reader, tag_writer
@@ -25,13 +24,11 @@ def _run(request: TransformRequest, write: bool) -> list[TagWriteResult]:
         try:
             path = get_registered_path(file_id)
             filename = Path(path).name
-            tags, version = tag_reader.read_tags(path)
+            tags, _ = tag_reader.read_tags(path)
             changes = transform(filename, tags, index)
             diff = tag_writer.compute_diff(tags, changes)
             if write and diff:
-                if version == ID3Version.NONE:
-                    version = ID3Version.V2_4
-                tag_writer.write_tags(path, changes, version, False, request.backup)
+                tag_writer.write_tags(path, changes, False, request.backup)
         except Exception as e:  # one bad file must not stop the others
             error = e.detail if isinstance(e, HTTPException) else str(e)
             results.append(

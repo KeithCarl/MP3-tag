@@ -97,7 +97,7 @@ def songs(tmp_path):
     paths = []
     for name in ("01 - Abba - Waterloo", "02 - Abba - SOS", "random"):
         path = str(create_minimal_mp3(tmp_path / f"{name}.mp3"))
-        write_tags(path, TagData(comment="note"), ID3Version.V2_3, False, False)
+        write_tags(path, TagData(comment="note"), False, False)
         paths.append(path)
     return paths
 
@@ -128,7 +128,7 @@ def test_apply_from_filename(songs):
     tags, version = read_tags(songs[0])
     assert (tags.track_number, tags.artist, tags.title) == ("01", "Abba", "Waterloo")
     assert (tags.album, tags.comment) == ("Test Album", "note")
-    assert version == ID3Version.V2_3  # keeps the version the file had
+    assert version == ID3Version.V2_4
     assert backup_service.backup_exists(songs[0])
     assert Path(songs[2]).read_bytes() == untouched
     assert not backup_service.backup_exists(songs[2])
@@ -143,7 +143,7 @@ def test_numbering_follows_given_order(songs):
 
 
 def test_replace_is_plain_text(songs):
-    write_tags(songs[0], TagData(title="A.b (Live)"), ID3Version.V2_4, False, False)
+    write_tags(songs[0], TagData(title="A.b (Live)"), False, False)
     action = {"type": "replace", "fields": ["title"], "find": "a.B", "replace": r"\1"}
     run("apply", songs[:1], action)
     assert read_tags(songs[0])[0].title == r"\1 (Live)"

@@ -32,3 +32,13 @@ TAG_FRAMES = {
 def is_user_comment(frame) -> bool:
     """iTunes stores technical data (volume, gapless info) as comments; skip those."""
     return not frame.desc.startswith("iTun")
+
+
+def main_frame(tags, frame_class: type):
+    """The frame that a TagData field shows, or None."""
+    frames = tags.getall(frame_class.__name__)
+    if frame_class is COMM:
+        frames = [f for f in frames if is_user_comment(f)]
+        # The plain comment, without a description, is the one players show
+        frames.sort(key=lambda f: bool(f.desc))
+    return frames[0] if frames else None
