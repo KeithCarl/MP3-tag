@@ -1,6 +1,7 @@
 import re
 import os
 from pathlib import Path
+from string import Formatter
 from typing import Any
 
 from app.models.file_info import TagData
@@ -10,6 +11,15 @@ from app.services.filename_parser import TOKENS
 
 # Characters illegal in filenames
 _ILLEGAL_CHARS = re.compile(r'[/\\:*?"<>|]')
+
+# Stand-ins used while building a name, so cleanup never touches the tag text itself
+_VALUE = "\x01"
+_EMPTY = "\x00"
+_SEPARATORS = r"[\s\-\u2013\u2014_.,;&+~]*"
+_EMPTY_BRACKETS = re.compile(rf"\(\s*{_EMPTY}\s*\)|\[\s*{_EMPTY}\s*\]|\{{\s*{_EMPTY}\s*\}}")
+_EMPTY_RUN = re.compile(
+    rf"(?P<left>{_SEPARATORS}){_EMPTY}(?:{_SEPARATORS}{_EMPTY})*(?P<right>{_SEPARATORS})"
+)
 
 
 class _SafeMapping(dict):
@@ -24,12 +34,43 @@ def _sanitize(name: str) -> str:
     return _ILLEGAL_CHARS.sub("_", name)
 
 
+def _join_around_gap(match: re.Match[str]) -> str:
+    """Pick the one separator to keep where a tag is missing."""
+    before = match.string[: match.start()]
+    after = match.string[match.end() :]
+    if not before or before[-1] in "([{" or not after or after[0] in ")]}":
+        return ""
+    left, right = match["left"], match["right"]
+    return left if left.strip() else right or left
+
+
 def _build_new_name_from_template(template: str, tags: TagData) -> str:
-    """Apply template tokens to produce a new base filename (without .mp3)."""
+    """
+    Apply template tokens to produce a new base filename (without .mp3).
+    A missing tag takes its separator or brackets with it, so
+    "{artist} - {track}. {title}" without a track gives "Artist - Title".
+    """
     mapping = _SafeMapping(
         {token: getattr(tags, field) or "" for token, field in TOKENS.items()}
     )
-    raw = template.format_map(mapping)
+    values: list[str] = []
+    layout = ""
+    for literal, field, spec, conversion in Formatter().parse(template):
+        layout += literal.replace(_VALUE, "").replace(_EMPTY, "")
+        if field is None:
+            continue
+        token = field + (f"!{conversion}" if conversion else "") + (f":{spec}" if spec else "")
+        value = f"{{{token}}}".format_map(mapping)
+        if value.strip():
+            values.append(value)
+            layout += _VALUE
+        else:
+            layout += _EMPTY
+
+    layout = _EMPTY_BRACKETS.sub(_EMPTY, layout)
+    layout = _EMPTY_RUN.sub(_join_around_gap, layout)
+    remaining = iter(values)
+    raw = re.sub(_VALUE, lambda _: next(remaining), layout)
     sanitized = _sanitize(raw)
     return sanitized.strip()
 
