@@ -19,7 +19,7 @@ import { ConfirmModal } from '../common/ConfirmModal';
 import { LoadingSpinner } from '../common/LoadingSpinner';
 
 export function AppShell() {
-  const { setFiles, selectedIds } = useFileStore();
+  const { setFiles, addFiles, selectedIds } = useFileStore();
   const { guard, pendingAction, answerGuard } = useEditStore();
   const { activePanel, addToast } = useUIStore();
   const [tree, setTree] = useState<{ root: FolderNode; nodes: FolderNode[] } | null>(null);
@@ -28,7 +28,6 @@ export function AppShell() {
   const [loadedPaths, setLoadedPaths] = useState<string[]>([]);
   const [scanCount, setScanCount] = useState(0);
   const abortRef = useRef<AbortController | null>(null);
-  const filesBufRef = useRef<MP3FileInfo[]>([]);
 
   const handleBrowse = async (path: string) => {
     setTreeLoading(true);
@@ -51,28 +50,33 @@ export function AppShell() {
     setScanLoading(true);
     setScanCount(0);
     setLoadedPaths(paths);
-    filesBufRef.current = [];
     setFiles([]);
     if (paths.length === 0) {
       setScanLoading(false);
       return;
     }
+
+    // Songs that are read but not shown yet. Only these are added to the list, as
+    // the songs already in it may have been edited or renamed meanwhile.
+    let waiting: MP3FileInfo[] = [];
     let lastShown = 0;
+    const showWaiting = () => {
+      addFiles(waiting);
+      waiting = [];
+      lastShown = Date.now();
+    };
 
     try {
       await scanStream(
         paths,
         (event) => {
+          if (controller.signal.aborted) return;
           if (event.type === 'file') {
-            filesBufRef.current = [...filesBufRef.current, event.file];
+            waiting.push(event.file);
             setScanCount(event.scanned);
             // Show songs as they come in, but not so often that big scans get slow
-            if (Date.now() - lastShown > 300) {
-              setFiles([...filesBufRef.current]);
-              lastShown = Date.now();
-            }
+            if (Date.now() - lastShown > 300) showWaiting();
           } else if (event.type === 'done') {
-            setFiles([...filesBufRef.current]);
             if (event.skipped > 0) {
               addToast(`${event.skipped} file${event.skipped !== 1 ? 's' : ''} could not be read`, 'error');
             }
@@ -86,14 +90,16 @@ export function AppShell() {
         },
         controller.signal,
       );
-      setFiles([...filesBufRef.current]);
     } catch (e) {
       if ((e as Error).name !== 'AbortError') {
         addToast(e instanceof Error ? e.message : 'Scan failed', 'error');
       }
     } finally {
       // A newer scan may have replaced this one
-      if (abortRef.current === controller) setScanLoading(false);
+      if (abortRef.current === controller) {
+        showWaiting();
+        setScanLoading(false);
+      }
     }
   };
 

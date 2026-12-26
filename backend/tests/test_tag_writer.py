@@ -175,3 +175,21 @@ def test_compute_diff_only_changed():
     assert "title" in field_names
     assert "artist" not in field_names  # Same value
     assert "album" not in field_names  # None in new -> skip
+
+
+@pytest.mark.parametrize("year", ["abc", "3/12", "99", "2024-13-45x"])
+def test_invalid_year_is_refused(sample_mp3, year):
+    before = Path(sample_mp3).read_bytes()
+    for dry_run in (True, False):
+        with pytest.raises(ValueError, match="Year must look like"):
+            write_tags(
+                str(sample_mp3), TagData(year=year), ID3Version.V2_4, dry_run, True
+            )
+    assert Path(sample_mp3).read_bytes() == before
+    assert not Path(f"{sample_mp3}.bak").exists()
+
+
+@pytest.mark.parametrize("year", ["1987", "2024-05", "2024-05-31", ""])
+def test_valid_year_is_saved(sample_mp3, year):
+    write_tags(str(sample_mp3), TagData(year=year), ID3Version.V2_4, False, False)
+    assert (read_tags(str(sample_mp3))[0].year or "") == year
