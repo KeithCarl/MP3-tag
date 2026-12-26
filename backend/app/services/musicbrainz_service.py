@@ -6,30 +6,38 @@ from app.config import settings
 from app.models.responses import MBRecording, MBRelease
 
 _semaphore = asyncio.Semaphore(1)
-_last_request_time: float = 0.0
+_last_request_time = float("-inf")
 
 
-async def _mb_get(url: str, params: dict) -> dict:
+# MusicBrainz refuses requests in bursts of some seconds when it is overloaded
+_RETRY_SECONDS = 2
+_PATIENCE_SECONDS = 15
+
+
+async def _mb_get(url: str, params: dict, patience: float | None = None) -> dict:
+    """One request at a time. While MusicBrainz is busy, keeps trying for `patience` seconds."""
+    if patience is None:
+        patience = _PATIENCE_SECONDS
     global _last_request_time
 
-    async with _semaphore:
-        now = time.monotonic()
-        wait = settings.musicbrainz_rate_limit_seconds - (now - _last_request_time)
-        if wait > 0:
-            await asyncio.sleep(wait)
+    async with _semaphore, httpx.AsyncClient(timeout=10) as client:
+        headers = {"User-Agent": settings.musicbrainz_user_agent}
+        give_up_at = time.monotonic() + patience
+        pause = 0.0
+        while True:
+            allowed_at = _last_request_time + settings.musicbrainz_rate_limit_seconds
+            await asyncio.sleep(max(pause, allowed_at - time.monotonic(), 0))
+            resp = await client.get(url, params=params, headers=headers)
+            _last_request_time = time.monotonic()
+            if resp.status_code != 503:
+                break
+            wait = resp.headers.get("Retry-After", "")
+            pause = max(_RETRY_SECONDS, int(wait) if wait.isdecimal() else 0)
+            if time.monotonic() + pause > give_up_at:
+                break
 
-        async with httpx.AsyncClient(timeout=10) as client:
-            headers = {"User-Agent": settings.musicbrainz_user_agent}
-            for pause in (*settings.musicbrainz_retry_seconds, None):
-                resp = await client.get(url, params=params, headers=headers)
-                _last_request_time = time.monotonic()
-                # 503 means too busy, or too many requests
-                if resp.status_code != 503 or pause is None:
-                    break
-                await asyncio.sleep(pause)
-
-            resp.raise_for_status()
-            return resp.json()
+        resp.raise_for_status()
+        return resp.json()
 
 
 def quote_query(text: str) -> str:

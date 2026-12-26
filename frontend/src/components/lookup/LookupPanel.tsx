@@ -12,7 +12,7 @@ import type { MP3FileInfo } from '../../types/mp3File';
 
 const KINDS: { kind: LookupKind; label: string; tag: string; source: string }[] = [
   { kind: 'bpm', label: 'BPM', tag: 'TBPM', source: 'your server listens to the song' },
-  { kind: 'genre', label: 'Genre', tag: 'genre', source: 'from MusicBrainz' },
+  { kind: 'genre', label: 'Genre', tag: 'genre', source: 'from MusicBrainz or Apple' },
   { kind: 'lyrics', label: 'Lyrics', tag: 'lyrics', source: 'from LRCLIB' },
 ];
 
@@ -20,7 +20,6 @@ const KINDS: { kind: LookupKind; label: string; tag: string; source: string }[] 
 const GIVE_UP_AFTER = 3;
 
 interface Found extends LookupResult {
-  failed?: boolean;
   use: boolean;
 }
 
@@ -57,13 +56,26 @@ export function LookupPanel() {
   const files = useMemo(() => visible.filter((f) => selectedIds.has(f.file_id)), [visible, selectedIds]);
   const wanted = (kind: LookupKind) => files.filter((f) => replace || !currentValue(f, kind));
 
-  const handleFind = async () => {
+  const handleFind = () => {
     const plan = KINDS.filter((k) => kinds.includes(k.kind)).map((k) => ({ ...k, files: wanted(k.kind) }));
-    const total = plan.reduce((sum, p) => sum + p.files.length, 0);
+    const nothing = plan.every((p) => p.files.length === 0);
     setFound(new Map());
     setProblems([]);
-    setMessage(total === 0 ? 'These songs already have all of these tags.' : '');
-    if (total === 0) return;
+    setMessage(nothing ? 'These songs already have all of these tags.' : '');
+    if (!nothing) void runSearch(plan);
+  };
+
+  /** Searches only what failed; the other results stay. */
+  const handleRetry = () => {
+    setProblems([]);
+    void runSearch(KINDS.map((k) => ({
+      ...k,
+      files: files.filter((f) => found.get(rowKey(f.file_id, k.kind))?.retry),
+    })));
+  };
+
+  const runSearch = async (plan: (typeof KINDS[number] & { files: MP3FileInfo[] })[]) => {
+    const total = plan.reduce((sum, p) => sum + p.files.length, 0);
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -76,17 +88,22 @@ export function LookupPanel() {
       for (const [i, file] of songs.entries()) {
         let result: Found;
         try {
-          const answer = await lookupApi.find(kind, file.file_id, signal);
+          const answer = await lookupApi.find(kind, file.file_id, i === 0, signal);
           failures = 0;
           result = { ...answer, use: answer.value !== null && answer.value !== currentValue(file, kind) };
         } catch (e) {
-          result = { value: null, note: e instanceof Error ? e.message : 'Failed', failed: true, use: false };
+          result = { value: null, note: e instanceof Error ? e.message : 'Failed', retry: true, use: false };
           failures += 1;
         }
         if (signal.aborted) return;
-        setFound((old) => new Map(old).set(rowKey(file.file_id, kind), result));
         const left = songs.length - i - 1;
         const giveUp = failures === GIVE_UP_AFTER && left > 0;
+        const skipped = giveUp ? songs.slice(i + 1) : [];
+        setFound((old) => {
+          const next = new Map(old).set(rowKey(file.file_id, kind), result);
+          for (const f of skipped) next.set(rowKey(f.file_id, kind), { value: null, note: 'Not searched', retry: true, use: false });
+          return next;
+        });
         if (giveUp) setProblems((old) => [...old, `${label}: stopped after ${GIVE_UP_AFTER} errors in a row, ${left} not searched. ${result.note}`]);
         setProgress((p) => p && { ...p, done: p.done + 1 + (giveUp ? left : 0) });
         if (giveUp) return;
@@ -108,6 +125,7 @@ export function LookupPanel() {
     }),
   );
   const chosen = rows.filter((r) => r.result.use);
+  const failed = rows.filter((r) => r.result.retry);
   const usable = rows.filter((r) => r.result.value !== null);
 
   // Selecting other songs asks first, as a long search would be lost
@@ -165,7 +183,7 @@ export function LookupPanel() {
           <input type="checkbox" checked={replace} onChange={(e) => setReplace(e.target.checked)} className="accent-blue-500" />
           Replace existing
         </label>
-        <button type="button" onClick={() => void handleFind()} disabled={kinds.length === 0} className={blue}>Find</button>
+        <button type="button" onClick={handleFind} disabled={kinds.length === 0} className={blue}>Find</button>
       </fieldset>
 
       {saving && <p className="text-xs text-gray-400">These songs are being saved. You can search when that is done.</p>}
@@ -220,7 +238,7 @@ export function LookupPanel() {
                     <td className="px-2 py-1">
                       {result.value !== null && (kind === 'lyrics' ? <Lyrics text={result.value} /> : result.value)}
                       {result.note && (
-                        <span className={result.failed ? 'text-amber-400' : 'text-gray-400'}>
+                        <span className={result.retry ? 'text-amber-400' : 'text-gray-400'}>
                           {result.value !== null ? ` (${result.note})` : result.note}
                         </span>
                       )}
@@ -238,6 +256,15 @@ export function LookupPanel() {
               <input type="checkbox" checked={backup} onChange={(e) => setBackup(e.target.checked)} className="accent-blue-500" />
               Keep a backup of the original
             </label>
+            {failed.length > 0 && (
+              <button
+                disabled={searching || saving}
+                onClick={handleRetry}
+                className="ml-auto px-4 py-2 bg-gray-600 hover:bg-gray-500 text-gray-100 rounded text-sm disabled:opacity-50"
+              >
+                {`Try ${failed.length} again`}
+              </button>
+            )}
             <button disabled={searching || saving || chosen.length === 0} onClick={handleSave} className={blue}>
               {`Save ${chosen.length} tag${chosen.length !== 1 ? 's' : ''}`}
             </button>
