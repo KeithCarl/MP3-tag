@@ -8,9 +8,12 @@ from app.utils.path_guard import validate_path
 
 router = APIRouter()
 
+# Not async: FastAPI then runs these in threads, so saving to a slow drive does not
+# block the rest of the app, and several files can be saved at once
+
 
 @router.get("/list", response_model=list[BackupInfo])
-async def list_backups(
+def list_backups(
     path: str = Query(..., description="Directory path to list backups in"),
 ):
     """List all backup files in a directory."""
@@ -41,7 +44,7 @@ async def list_backups(
 
 
 @router.post("/restore/{file_id}", response_model=BackupInfo)
-async def restore_backup(file_id: str):
+def restore_backup(file_id: str):
     """Restore backup for a file by its file_id."""
     registry = get_registry()
     if file_id not in registry:
@@ -61,7 +64,7 @@ async def restore_backup(file_id: str):
 
 
 @router.delete("/{file_id}", response_model=BackupInfo)
-async def delete_backup(file_id: str):
+def delete_backup(file_id: str):
     """Delete backup for a file by its file_id."""
     registry = get_registry()
     if file_id not in registry:

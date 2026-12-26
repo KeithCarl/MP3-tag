@@ -14,8 +14,12 @@ interface FileStore extends ViewOptions {
   setFiles: (files: MP3FileInfo[]) => void;
   /** Adds newly loaded files. Never touches the others, which may have been edited meanwhile. */
   addFiles: (files: MP3FileInfo[]) => void;
-  /** Swaps files for new versions, keyed by old file_id. The id may change. */
-  replaceFiles: (updated: Map<string, MP3FileInfo>) => void;
+  /**
+   * Swaps files for new versions, keyed by old file_id. The id may change.
+   * With `keepHidden`, files that no longer match the filter stay selected until dropHiddenSelection.
+   */
+  replaceFiles: (updated: Map<string, MP3FileInfo>, keepHidden?: boolean) => void;
+  dropHiddenSelection: () => void;
   setFilter: (filter: string) => void;
   toggleSort: (field: SortField) => void;
   selectOnly: (id: string) => void;
@@ -45,14 +49,16 @@ export const useFileStore = create<FileStore>((set) => ({
 
   addFiles: (added) => set((s) => ({ files: [...s.files, ...added] })),
 
-  replaceFiles: (updated) => {
+  replaceFiles: (updated, keepHidden = false) => {
     set((s) => {
       const files = s.files.map((f) => updated.get(f.file_id) ?? f);
       const selected = new Set([...s.selectedIds].map((id) => updated.get(id)?.file_id ?? id));
-      return { files, selectedIds: keepVisible({ ...s, files }, selected) };
+      return { files, selectedIds: keepHidden ? selected : keepVisible({ ...s, files }, selected) };
     });
     usePlayerStore.getState().filesReplaced(updated);
   },
+
+  dropHiddenSelection: () => set((s) => ({ selectedIds: keepVisible(s, s.selectedIds) })),
 
   setFilter: (filter) => set((s) => ({ filter, selectedIds: keepVisible({ ...s, filter }, s.selectedIds) })),
 

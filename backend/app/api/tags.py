@@ -8,9 +8,12 @@ from app.services import tag_writer
 
 router = APIRouter()
 
+# Not async: FastAPI then runs these in threads, so saving to a slow drive does not
+# block the rest of the app, and several files can be saved at once
+
 
 @router.put("/{file_id}", response_model=TagWriteResult)
-async def update_tags(file_id: str, request: TagWriteRequest):
+def update_tags(file_id: str, request: TagWriteRequest):
     """Update tags for a single file."""
     path = get_registered_path(file_id)
     filename = Path(path).name
@@ -34,7 +37,7 @@ async def update_tags(file_id: str, request: TagWriteRequest):
 
 
 @router.post("/batch", response_model=list[TagWriteResult])
-async def batch_update_tags(request: BatchTagWriteRequest):
+def batch_update_tags(request: BatchTagWriteRequest):
     """Update the same tags across multiple files."""
     results: list[TagWriteResult] = []
 
@@ -85,7 +88,7 @@ async def batch_update_tags(request: BatchTagWriteRequest):
 
 
 @router.post("/preview", response_model=list[TagDiffResult])
-async def preview_tag_changes(request: BatchTagWriteRequest):
+def preview_tag_changes(request: BatchTagWriteRequest):
     """Preview tag changes (dry_run forced to True) for multiple files."""
     results: list[TagDiffResult] = []
 
