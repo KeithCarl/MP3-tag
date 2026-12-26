@@ -119,7 +119,7 @@ def test_second_save_keeps_the_original_backup(sample_mp3):
     original = sample_mp3.read_bytes()
     for title in ("First edit", "Second edit"):
         write_tags(
-            str(sample_mp3), TagData(title=title), ID3Version.V2_4, False, True
+            str(sample_mp3), TagData(title=title), False, True
         )
     assert backup_service.restore_backup(str(sample_mp3))
     assert sample_mp3.read_bytes() == original
@@ -140,12 +140,11 @@ def test_failed_backup_leaves_no_partial_file(sample_mp3, monkeypatch):
 # --- tags ---
 
 
-@pytest.mark.parametrize("version", [ID3Version.V2_3, ID3Version.V2_4])
-def test_empty_string_removes_tag(sample_mp3, version):
+def test_empty_string_removes_tag(sample_mp3):
     path = str(sample_mp3)
-    write_tags(path, TagData(comment="hi", lyrics="la"), version, False, False)
+    write_tags(path, TagData(comment="hi", lyrics="la"), False, False)
     diff = write_tags(
-        path, TagData(genre="", comment="", lyrics=""), version, False, False
+        path, TagData(genre="", comment="", lyrics=""), False, False
     )
 
     assert {(d.field, d.new_value) for d in diff} == {
@@ -160,14 +159,8 @@ def test_empty_string_removes_tag(sample_mp3, version):
 
 def test_empty_string_for_missing_tag_is_no_change(sample_mp3):
     assert write_tags(
-        str(sample_mp3), TagData(comment=""), ID3Version.V2_4, True, False
+        str(sample_mp3), TagData(comment=""), True, False
     ) == []
-
-
-def test_id3v1_save_writes_v1_tag(sample_mp3):
-    write_tags(str(sample_mp3), TagData(title="Old"), ID3Version.V1_1, False, False)
-    assert sample_mp3.read_bytes()[-128:].startswith(b"TAGOld")
-    assert read_tags(str(sample_mp3))[0].title == "Old"
 
 
 def test_file_with_only_id3v1_is_recognised(tmp_path):
@@ -177,14 +170,6 @@ def test_file_with_only_id3v1_is_recognised(tmp_path):
     tags, version = read_tags(str(mp3))
     assert tags.title == "Old Song"
     assert version == ID3Version.V1_1
-
-
-def test_v2_3_stores_year_where_older_players_look(sample_mp3):
-    write_tags(str(sample_mp3), TagData(year="1999"), ID3Version.V2_3, False, False)
-    raw = ID3(str(sample_mp3), translate=False)
-    assert str(raw["TYER"]) == "1999"
-    assert "TDRC" not in raw
-    assert read_tags(str(sample_mp3))[0].year == "1999"
 
 
 def test_default_version_is_v2_4(client, sample_mp3):

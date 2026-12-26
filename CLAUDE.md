@@ -98,9 +98,11 @@ Key design: **null-means-skip** — `TagData` fields are all `Optional`; a `None
 
 Tag fields: `app/services/tag_frames.py` maps every `TagData` field to its ID3 frame and drives reading, writing and diffing. To add a field, change it, `TagData`, `types/mp3File.ts` and `FIELDS` in `TagPanel.tsx`.
 
+Native frames: every other ID3 frame is listed in `MP3FileInfo.frames` by `services/frame_service.py`, by key such as `TBPM`, `TXXX:MOOD` or `PRIV:owner`. Text frames can be edited (one value per line), technical data only removed, and pictures belong to the cover tools. Writes take `frames: {key: text}`; a missing key is kept, an empty text removes the frame. Texts over 300 characters are cut in the list; `GET /files/{id}/tags?full=true` gives all of it.
+
 **Never lose a file:** a `.bak` is created once and never overwritten, so it always holds the original. Renaming refuses to overwrite any file, and moves the `.bak` along. A rename changes the `file_id`; the API returns `new_file_id`.
 
-Transforms: `/transform/preview` and `/transform/apply` work out different tags per file. To add a quick action, add a model in `models/transform.py`, handle it in `actions_service.build_transform`, and add a tab in `ActionsPanel.tsx`. Files keep their ID3 version, and unchanged files are not written. The frontend applies one file per request, with `offset` and `total_files` for numbering.
+Transforms: `/transform/preview` and `/transform/apply` work out different tags per file. To add a quick action, add a model in `models/transform.py`, handle it in `actions_service.build_transform`, and add a tab in `ActionsPanel.tsx`. Unchanged files are not written. The frontend applies one file per request, with `offset` and `total_files` for numbering.
 
 Browsing: `GET /files/tree` without a path opens `ALLOWED_ROOT`.
 
@@ -108,22 +110,23 @@ Covers: `cover_id` in the file info is a fingerprint of the picture, `null` if t
 
 Playing: `GET /audio/{file_id}` sends the file, or the byte range the browser asks for.
 
-ID3 version enum: `id3v1.1`, `id3v2.3`, `id3v2.4`, `none`. Default is `id3v2.4`. `id3v1.1` is written alongside a v2.3 tag, never alone.
+**ID3 version:** songs are always saved as v2.4, never as v2.3 (the owner's explicit choice; v2.3 also drops some frames). There is no version setting. The `ID3Version` enum only tells which version a file has now.
 
 Streaming scan: `POST /api/v1/files/scan-stream` returns SSE events (`{type: "file", ...}` and `{type: "done", ...}`). Files are read 8 at a time in threads, as music may be on a slow network drive; the frontend shows them as they arrive. It only ever appends them (`addFiles`), as songs already in the list can be edited while the rest is loading. Songs changed since loading began (`changed`) are never shown in the older version the scan may have read. Max depth 5, max files 5000 (configurable).
 
 ### Frontend (`frontend/src/`)
 
 - **`store/fileStore.ts`** — Zustand store for the scanned files, filter, sorting and multi-selection. Only visible files can be selected, so files hidden by the filter are never edited. Filter and sort logic is in `store/visibleFiles.ts`
+- **`store/columnStore.ts`** — Shown columns and their widths, kept in `localStorage`. A column is a file property, a `TagData` field or a frame key; `columnText` in `visibleFiles.ts` gives its text. The filter also searches the shown columns
 - **`store/uiStore.ts`** — Zustand store for active panel (`rename | filename-tags | actions | musicbrainz | null`) and toasts
-- **`store/editStore.ts`** — Unsaved tag edits for the selection. Wrap anything that changes the selection in `guard()`, which asks before discarding edits
+- **`store/editStore.ts`** — Unsaved tag edits for the selection, by `TagData` field or frame key (`types/frames.ts`). Wrap anything that changes the selection in `guard()`, which asks before discarding edits
 - **`store/playerStore.ts`** — Music player around one `<audio>` element that lives outside React. `replaceFiles` tells it when files were edited or renamed, so the playing song is reloaded at the same position
 - **`store/jobStore.ts`** — Queue of changes to files, so the user can go on in another folder. Jobs run one after the other, each 4 files at once, and update the list as files are done. Use `add` for anything that writes many files. Files in `pending` can't be changed (`useSelectionPending`), so two jobs never hold the same file. A failed job stays with a "Try again" button. The queue lives in the browser tab
 - **`store/refreshFiles.ts`** — Re-reads changed files after a write that is not a job; keeps the selection. Use it instead of a rescan
 - **`api/`** — One module per backend route group. `filesApi.ts` contains both the axios-based methods and the `scanStream` SSE reader (uses raw `fetch` for streaming)
 - **`components/layout/AppShell.tsx`** — Top-level layout: sidebar (folder browse + tree + scan progress), main area (rename/MusicBrainz panel via `activePanel` + filter + file table + selection toolbar), tag panel on the right
-- **`components/tags/`** — `TagPanel` (always visible; edits one or many files, `<keep>` where they differ), `TagField`, `CoverArt`, `CoverSearch`, `DryRunDiff`, `ID3VersionSelector`
-- **`components/files/`** — `FolderTree` (ticked folders are the loaded ones; ticking adds a folder, clicking its name shows only that one), `FileFilter`, `FileTable`, `FileRow`, `SelectionToolbar`, `ScanProgressBar`
+- **`components/tags/`** — `TagPanel` (always visible; edits one or many files, `<keep>` where they differ), `TagField`, `CoverArt`, `CoverSearch`, `DryRunDiff`, `FrameList` (native frames)
+- **`components/files/`** — `FolderTree` (ticked folders are the loaded ones; ticking adds a folder, clicking its name shows only that one), `FileFilter`, `FileTable` (draws only the rows on screen, see `useRowWindow`; all rows must have the same height), `ColumnHeader` (sort, resize), `ColumnMenu`, `FileRow`, `SelectionToolbar`, `ScanProgressBar`
 - **`components/transform/`** — `FilenameTagsPanel` and `ActionsPanel`, both built on `TransformPanel` (live preview + apply)
 - **`components/player/`** — `PlayerBar`, shown at the bottom while a song is in the player
 - **`components/queue/`** — `SaveQueue`, at the bottom of the sidebar while there are jobs

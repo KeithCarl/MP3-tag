@@ -8,8 +8,8 @@ from app.services import backup_service
 from app.models.file_info import TagData, ID3Version
 
 
-def test_write_tags_roundtrip_v2_3(sample_mp3):
-    """Round-trip read/write for ID3v2.3."""
+def test_write_tags_roundtrip(sample_mp3):
+    """Round-trip read/write."""
     new_tags = TagData(
         title="New Title",
         artist="New Artist",
@@ -22,7 +22,6 @@ def test_write_tags_roundtrip_v2_3(sample_mp3):
     write_tags(
         str(sample_mp3),
         new_tags,
-        version=ID3Version.V2_3,
         dry_run=False,
         backup=False,
     )
@@ -34,7 +33,7 @@ def test_write_tags_roundtrip_v2_3(sample_mp3):
     assert read_back.year == "2023"
     assert read_back.genre == "Jazz"
     assert read_back.track_number == "3"
-    assert version == ID3Version.V2_3
+    assert version == ID3Version.V2_4
 
 
 def test_write_tags_roundtrip_v2_4(sample_mp3):
@@ -47,7 +46,6 @@ def test_write_tags_roundtrip_v2_4(sample_mp3):
     write_tags(
         str(sample_mp3),
         new_tags,
-        version=ID3Version.V2_4,
         dry_run=False,
         backup=False,
     )
@@ -67,7 +65,6 @@ def test_dry_run_returns_diff_without_modifying(sample_mp3):
     diff = write_tags(
         str(sample_mp3),
         new_tags,
-        version=ID3Version.V2_3,
         dry_run=True,
         backup=False,
     )
@@ -95,7 +92,6 @@ def test_null_means_skip(sample_mp3):
     write_tags(
         str(sample_mp3),
         initial_tags,
-        version=ID3Version.V2_3,
         dry_run=False,
         backup=False,
     )
@@ -105,7 +101,6 @@ def test_null_means_skip(sample_mp3):
     write_tags(
         str(sample_mp3),
         partial_tags,
-        version=ID3Version.V2_3,
         dry_run=False,
         backup=False,
     )
@@ -124,7 +119,6 @@ def test_backup_creates_bak_file(sample_mp3):
     write_tags(
         str(sample_mp3),
         new_tags,
-        version=ID3Version.V2_3,
         dry_run=False,
         backup=True,
     )
@@ -139,7 +133,6 @@ def test_write_lyrics(sample_mp3):
     write_tags(
         str(sample_mp3),
         new_tags,
-        version=ID3Version.V2_3,
         dry_run=False,
         backup=False,
     )
@@ -155,7 +148,6 @@ def test_write_comment(sample_mp3):
     write_tags(
         str(sample_mp3),
         new_tags,
-        version=ID3Version.V2_3,
         dry_run=False,
         backup=False,
     )
@@ -183,7 +175,7 @@ def test_invalid_year_is_refused(sample_mp3, year):
     for dry_run in (True, False):
         with pytest.raises(ValueError, match="Year must look like"):
             write_tags(
-                str(sample_mp3), TagData(year=year), ID3Version.V2_4, dry_run, True
+                str(sample_mp3), TagData(year=year), dry_run, True
             )
     assert Path(sample_mp3).read_bytes() == before
     assert not Path(f"{sample_mp3}.bak").exists()
@@ -191,5 +183,5 @@ def test_invalid_year_is_refused(sample_mp3, year):
 
 @pytest.mark.parametrize("year", ["1987", "2024-05", "2024-05-31", ""])
 def test_valid_year_is_saved(sample_mp3, year):
-    write_tags(str(sample_mp3), TagData(year=year), ID3Version.V2_4, False, False)
+    write_tags(str(sample_mp3), TagData(year=year), False, False)
     assert (read_tags(str(sample_mp3))[0].year or "") == year

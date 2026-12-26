@@ -59,6 +59,7 @@ export const filesApi = {
   getTags: (fileId: string): Promise<TagData> =>
     apiClient.get(`/files/${fileId}/tags`).then((r) => r.data),
 
-  getInfo: (fileId: string): Promise<MP3FileInfo> =>
-    apiClient.get(`/files/${fileId}/tags`).then((r) => r.data),
+  /** With `full`, long texts in frames are not cut. */
+  getInfo: (fileId: string, full = false): Promise<MP3FileInfo> =>
+    apiClient.get(`/files/${fileId}/tags`, { params: full ? { full } : undefined }).then((r) => r.data),
 };

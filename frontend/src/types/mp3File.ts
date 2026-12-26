@@ -14,6 +14,15 @@ export interface TagData {
   lyrics?: string | null;
 }
 
+export interface FrameInfo {
+  /** One value per line. */
+  text: string;
+  /** Only text can be edited. Data can be removed; pictures are changed with the cover tools. */
+  kind: 'text' | 'data' | 'picture';
+  /** Only the start of a long text is given. */
+  cut: boolean;
+}
+
 export interface MP3FileInfo {
   file_id: string;
   filename: string;
@@ -23,6 +32,8 @@ export interface MP3FileInfo {
   bitrate_kbps: number;
   id3_version: ID3Version;
   tags: TagData;
+  /** Every ID3 frame without a field in TagData, by key such as TBPM or TXXX:MOOD. */
+  frames: Record<string, FrameInfo>;
   has_backup: boolean;
   /** Fingerprint of the cover picture; equal covers have equal ids. */
   cover_id: string | null;

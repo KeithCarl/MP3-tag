@@ -22,7 +22,7 @@ def update_tags(file_id: str, request: TagWriteRequest):
         diff = tag_writer.write_tags(
             path=path,
             tag_data=request.tags,
-            version=request.version,
+            frames=request.frames,
             dry_run=request.dry_run,
             backup=request.backup,
         )
@@ -61,7 +61,7 @@ def batch_update_tags(request: BatchTagWriteRequest):
             diff = tag_writer.write_tags(
                 path=path,
                 tag_data=request.tags,
-                version=request.version,
+                frames=request.frames,
                 dry_run=request.dry_run,
                 backup=request.backup,
             )
@@ -111,7 +111,7 @@ def preview_tag_changes(request: BatchTagWriteRequest):
             diff = tag_writer.write_tags(
                 path=path,
                 tag_data=request.tags,
-                version=request.version,
+                frames=request.frames,
                 dry_run=True,  # Always dry_run for preview
                 backup=False,
             )

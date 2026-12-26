@@ -1,8 +1,8 @@
 from mutagen.mp3 import MP3
-from mutagen.id3 import COMM, ID3, ID3NoHeaderError
+from mutagen.id3 import ID3, ID3NoHeaderError
 
 from app.models.file_info import TagData, ID3Version
-from app.services.tag_frames import TAG_FRAMES, is_user_comment
+from app.services.tag_frames import TAG_FRAMES, main_frame
 
 
 def load_id3(path: str) -> ID3 | None:
@@ -58,9 +58,5 @@ def read_audio_info(path: str) -> tuple[float, int]:
 
 
 def _read_frame(tags: ID3, frame_class: type) -> str | None:
-    frames = tags.getall(frame_class.__name__)
-    if frame_class is COMM:
-        frames = [f for f in frames if is_user_comment(f)]
-        # The plain comment, without a description, is the one players show
-        frames.sort(key=lambda f: bool(f.desc))
-    return (str(frames[0]) or None) if frames else None
+    frame = main_frame(tags, frame_class)
+    return (str(frame) or None) if frame else None

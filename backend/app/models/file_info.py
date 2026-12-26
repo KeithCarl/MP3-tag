@@ -23,6 +23,18 @@ class TagData(BaseModel):
     lyrics: str | None = None
 
 
+class FrameKind(str, Enum):
+    TEXT = "text"  # can be edited
+    DATA = "data"  # technical data; can only be removed
+    PICTURE = "picture"  # changed with the cover tools
+
+
+class FrameInfo(BaseModel):
+    text: str  # one value per line
+    kind: FrameKind
+    cut: bool = False  # only the start of the text is given
+
+
 class MP3FileInfo(BaseModel):
     file_id: str
     filename: str
@@ -32,6 +44,7 @@ class MP3FileInfo(BaseModel):
     bitrate_kbps: int
     id3_version: ID3Version
     tags: TagData
+    frames: dict[str, FrameInfo] = {}  # every frame without a field in TagData
     has_backup: bool = False
     cover_id: str | None = None  # fingerprint of the picture; None = no cover
 

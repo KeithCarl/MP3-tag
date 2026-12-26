@@ -1,6 +1,7 @@
 import { Search, X } from 'lucide-react';
 import { useFileStore } from '../../store/fileStore';
 import { useEditStore } from '../../store/editStore';
+import { ColumnMenu } from './ColumnMenu';
 import { getVisibleFiles } from '../../store/visibleFiles';
 
 export function FileFilter({ shown }: { shown: number }) {
@@ -33,6 +34,7 @@ export function FileFilter({ shown }: { shown: number }) {
         </button>
       )}
       <span className="text-xs text-gray-400 whitespace-nowrap">{filter ? `${shown} of ${files.length}` : files.length} files</span>
+      <ColumnMenu />
     </div>
   );
 }

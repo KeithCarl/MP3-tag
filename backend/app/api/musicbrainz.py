@@ -5,8 +5,7 @@ from app.dependencies import get_registry
 from app.models.requests import MBApplyRequest
 from app.models.responses import MBRecording, MBRelease, TagWriteResult
 from app.models.file_info import TagData
-from app.services import musicbrainz_service, tag_writer, tag_reader
-from app.models.file_info import ID3Version
+from app.services import musicbrainz_service, tag_writer
 
 router = APIRouter()
 
@@ -80,17 +79,10 @@ async def apply_mb_tags(request: MBApplyRequest):
 
     tag_data = TagData(**tag_kwargs)
 
-    # Determine current ID3 version
-    try:
-        _, current_version = tag_reader.read_tags(path)
-    except Exception:
-        current_version = ID3Version.V2_4
-
     try:
         diff = tag_writer.write_tags(
             path=path,
             tag_data=tag_data,
-            version=current_version,
             dry_run=request.dry_run,
             backup=request.backup,
         )
