@@ -68,8 +68,8 @@ def test_template_rename_with_all_tokens(tmp_path):
     assert items[0].new_name == "05 Artist - Title (2024) [Album] Rock.mp3"
 
 
-def test_template_missing_token_becomes_empty(tmp_path):
-    """Missing tag fields should produce empty string in template."""
+def test_template_missing_token_drops_separator(tmp_path):
+    """A missing tag should not leave its separator behind."""
     mp3 = tmp_path / "song.mp3"
     mp3.touch()
 
@@ -82,7 +82,38 @@ def test_template_missing_token_becomes_empty(tmp_path):
         regex_match=None,
         regex_replace=None,
     )
-    assert items[0].new_name == "- Song.mp3"
+    assert items[0].new_name == "Song.mp3"
+
+
+@pytest.mark.parametrize(
+    ("template", "tags", "expected"),
+    [
+        ("{artist} - {track}. {title}", {"artist": "Aj & Jew", "title": "Cowboymix"}, "Aj & Jew - Cowboymix"),
+        ("{artist} - {track}. {title}", {"artist": "A", "track_number": "1", "title": "T"}, "A - 1. T"),
+        ("{artist} - {track}. {title}", {"track_number": "1", "title": "T"}, "1. T"),
+        ("{artist} - {track}. {title}", {"artist": "A", "track_number": "1"}, "A - 1"),
+        ("{artist} - {track}. {title}", {"title": "T"}, "T"),
+        ("{title} ({year}) [{album}]", {"title": "T", "album": "B"}, "T [B]"),
+        ("{title} ({year})", {"title": "T"}, "T"),
+        ("{title} ({year} {genre})", {"title": "T", "genre": "Pop"}, "T (Pop)"),
+        ("{track} {artist} - {title}", {"track_number": "1", "title": "T"}, "1 - T"),
+        # Punctuation inside a tag is never removed
+        ("{title} - {year}", {"title": "Wait..."}, "Wait..."),
+        ("{track}. {title}", {"title": "...Baby () - One"}, "...Baby () - One"),
+        ("{artist} - {title}", {"artist": "A", "title": " "}, "A"),
+    ],
+)
+def test_template_with_missing_tags(template, tags, expected):
+    assert rename_service._build_new_name_from_template(template, TagData(**tags)) == expected
+
+
+def test_template_without_any_tags_keeps_the_name(tmp_path):
+    mp3 = tmp_path / "song.mp3"
+    mp3.touch()
+    items = rename_service.preview_renames(
+        [("id1", str(mp3), TagData())], "{artist} - {title}", None, None
+    )
+    assert items[0].new_name == "song.mp3"
 
 
 def test_illegal_character_sanitization(tmp_path):

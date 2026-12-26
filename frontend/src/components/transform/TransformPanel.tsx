@@ -1,12 +1,14 @@
 import { useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { useShallow } from 'zustand/react/shallow';
 import { transformApi } from '../../api/transformApi';
 import { useDebouncedPreview } from '../../hooks/useDebouncedPreview';
 import { useEditStore } from '../../store/editStore';
-import { useFileStore, useVisibleFiles } from '../../store/fileStore';
+import { useFileStore } from '../../store/fileStore';
 import { useJobStore, useSelectionPending } from '../../store/jobStore';
 import { useUIStore } from '../../store/uiStore';
+import { getVisibleFiles } from '../../store/visibleFiles';
 import type { TransformAction } from '../../types/transform';
 import { LoadingSpinner } from '../common/LoadingSpinner';
 import { DryRunDiff } from '../tags/DryRunDiff';
@@ -27,19 +29,18 @@ interface TransformPanelProps {
 
 /** Form around an action, with a live preview that must be shown before applying. */
 export function TransformPanel({ title, action, children }: TransformPanelProps) {
-  const { selectedIds } = useFileStore();
-  const visible = useVisibleFiles();
+  // In the order shown, which is what track numbering follows. useShallow keeps the
+  // same array while a scan adds other files, so the preview does not restart.
+  const selectedFiles = useFileStore(
+    useShallow((s) => getVisibleFiles(s.files.filter((f) => s.selectedIds.has(f.file_id)), s)),
+  );
   const { backup, setBackup } = useEditStore();
   const { setPanel } = useUIStore();
   const addJob = useJobStore((s) => s.add);
   // The preview has to wait for the new tags
   const busy = useSelectionPending();
 
-  // In the order shown, which is what track numbering follows
-  const fileIds = useMemo(
-    () => visible.filter((f) => selectedIds.has(f.file_id)).map((f) => f.file_id),
-    [visible, selectedIds],
-  );
+  const fileIds = useMemo(() => selectedFiles.map((f) => f.file_id), [selectedFiles]);
   const input = useMemo(() => (action && fileIds.length > 0 && !busy ? { fileIds, action } : null), [fileIds, action, busy]);
   const { preview, loading, error } = useDebouncedPreview(input, load);
 
@@ -52,7 +53,7 @@ export function TransformPanel({ title, action, children }: TransformPanelProps)
     const ids = new Set(changed.map((r) => r.file_id));
     addJob({
       label: title,
-      files: visible.filter((f) => ids.has(f.file_id)),
+      files: selectedFiles.filter((f) => ids.has(f.file_id)),
       summary: (n) => `Changed ${n} file${n !== 1 ? 's' : ''}`,
       work: async (id) => {
         const position = { offset: all.indexOf(id), total_files: all.length };
