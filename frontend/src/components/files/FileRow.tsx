@@ -21,16 +21,19 @@ function ID3Badge({ version }: { version: string }) {
 interface FileRowProps {
   file: MP3FileInfo;
   selected: boolean;
+  /** Waiting for a change to be saved. */
+  saving: boolean;
   playing: boolean;
   onRowClick: (id: string, e: MouseEvent) => void;
   onCheckbox: (id: string, e: MouseEvent) => void;
   onPlay: (file: MP3FileInfo) => void;
 }
 
-export const FileRow = memo(function FileRow({ file, selected, playing, onRowClick, onCheckbox, onPlay }: FileRowProps) {
+export const FileRow = memo(function FileRow({ file, selected, saving, playing, onRowClick, onCheckbox, onPlay }: FileRowProps) {
   return (
     <tr
-      className={`border-b border-gray-700 cursor-pointer select-none ${selected ? 'bg-blue-900/40' : 'hover:bg-gray-800'}`}
+      className={`border-b border-gray-700 cursor-pointer select-none ${selected ? 'bg-blue-900/40' : 'hover:bg-gray-800'} ${saving ? 'opacity-50' : ''}`}
+      title={saving ? 'Being saved' : undefined}
       onClick={(e) => onRowClick(file.file_id, e)}
     >
       <td className="px-2 py-1" onClick={(e) => e.stopPropagation()}>

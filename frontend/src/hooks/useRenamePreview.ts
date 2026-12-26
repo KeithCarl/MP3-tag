@@ -10,11 +10,11 @@ interface Input {
 
 const load = ({ fileIds, rule }: Input) => renameApi.preview(fileIds, rule);
 
-/** `fileIds` and `rule` must be memoized. */
-export function useRenamePreview(fileIds: string[], rule: RenameRule) {
+/** `fileIds` and `rule` must be memoized. There is no preview while `paused`. */
+export function useRenamePreview(fileIds: string[], rule: RenameRule, paused: boolean) {
   const input = useMemo(
-    () => (rule.pattern && fileIds.length > 0 ? { fileIds, rule } : null),
-    [fileIds, rule],
+    () => (rule.pattern && fileIds.length > 0 && !paused ? { fileIds, rule } : null),
+    [fileIds, rule, paused],
   );
   return useDebouncedPreview(input, load);
 }

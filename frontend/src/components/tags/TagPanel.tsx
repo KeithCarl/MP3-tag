@@ -2,13 +2,12 @@ import { useMemo, useState } from 'react';
 import { useFileStore } from '../../store/fileStore';
 import { useEditStore } from '../../store/editStore';
 import { useUIStore } from '../../store/uiStore';
-import { runJob, useJobStore } from '../../store/jobStore';
+import { useJobStore, useSelectionPending } from '../../store/jobStore';
 import { tagsApi } from '../../api/tagsApi';
 import { backupApi } from '../../api/backupApi';
 import type { MP3FileInfo, TagData } from '../../types/mp3File';
 import type { TagDiffResult } from '../../types/musicbrainz';
 import { ConfirmModal } from '../common/ConfirmModal';
-import { JobProgress } from '../common/JobProgress';
 import { CoverArt } from './CoverArt';
 import { DryRunDiff } from './DryRunDiff';
 import { ID3VersionSelector } from './ID3VersionSelector';
@@ -58,12 +57,15 @@ function PanelContent({ files }: { files: MP3FileInfo[] }) {
   const [confirmRestore, setConfirmRestore] = useState(false);
 
   const fileIds = files.map((f) => f.file_id);
-  const originals = useMemo(
-    () => Object.fromEntries(FIELDS.map(({ field }) => [field, commonValue(files, field)])),
-    [files],
-  );
+  const pending = useJobStore((s) => s.pending);
+  const addJob = useJobStore((s) => s.add);
+  const originals = useMemo(() => {
+    // Songs that are being saved show their new tags already
+    const shown = files.map((f) => ({ ...f, tags: { ...f.tags, ...pending.get(f.file_id) } }));
+    return Object.fromEntries(FIELDS.map(({ field }) => [field, commonValue(shown, field)]));
+  }, [files, pending]);
   const dirty = Object.keys(edits).length > 0;
-  const busy = useJobStore((x) => x.job !== null);
+  const busy = useSelectionPending();
   const withBackup = files.filter((f) => f.has_backup);
 
   const handlePreview = async () => {
@@ -74,38 +76,37 @@ function PanelContent({ files }: { files: MP3FileInfo[] }) {
     }
   };
 
-  const handleSave = async () => {
-    const saved = edits;
-    const errors = await runJob(fileIds, async (id) => {
-      const [result] = await tagsApi.batchWrite({ file_ids: [id], tags: saved, version, backup });
-      if (!result.success) throw new Error(`${result.filename}: ${result.error}`);
+  const handleSave = () => {
+    const tags = edits;
+    addJob({
+      label: 'Save tags',
+      files,
+      tags,
+      summary: (n) => `Saved ${count(n)}`,
+      work: async (id) => {
+        const [result] = await tagsApi.batchWrite({ file_ids: [id], tags, version, backup });
+        if (!result.success) throw new Error(`${result.filename}: ${result.error}`);
+      },
     });
-    if (errors.length > 0) {
-      // Keep the edits, so saving can be tried again
-      addToast(`Saved ${fileIds.length - errors.length} of ${count(fileIds.length)}. ${errors[0]}`, 'error');
-      return;
-    }
-    if (useEditStore.getState().edits === saved) clearEdits();
+    clearEdits();
     setVersionPicked(false);
-    addToast(`Saved ${count(fileIds.length)}!`, 'success');
   };
 
-  const handleCover = async (change: (fileId: string) => Promise<void>) => {
+  const handleCover = (work: (fileId: string) => Promise<void>) => {
     // One at a time, so a cover found online is downloaded only once
-    const errors = await runJob(fileIds, change, 1);
-    const ok = `Cover changed in ${count(fileIds.length - errors.length)}`;
-    if (errors.length > 0) addToast(`${ok}, ${errors.length} failed. ${errors[0]}`, 'error');
-    else addToast(`${ok}!`, 'success');
+    addJob({ label: 'Change cover', files, work, atOnce: 1, summary: (n) => `Cover changed in ${count(n)}` });
   };
 
-  const handleRestore = async () => {
+  const handleRestore = () => {
     setConfirmRestore(false);
-    const errors = await runJob(withBackup.map((f) => f.file_id), async (id) => {
-      await backupApi.restore(id);
+    addJob({
+      label: 'Restore originals',
+      files: withBackup,
+      summary: (n) => `Restored ${count(n)}`,
+      work: async (id) => {
+        await backupApi.restore(id);
+      },
     });
-    const ok = `Restored ${count(withBackup.length - errors.length)}`;
-    if (errors.length > 0) addToast(`${ok}, ${errors.length} failed. ${errors[0]}`, 'error');
-    else addToast(`${ok}!`, 'success');
   };
 
   return (
@@ -158,7 +159,7 @@ function PanelContent({ files }: { files: MP3FileInfo[] }) {
       </fieldset>
 
       <div className="px-3 py-2 border-t border-gray-700 flex items-center justify-end gap-2">
-        <JobProgress />
+        {busy && <p className="mr-auto text-xs text-gray-400">Being saved. You can go on with other songs.</p>}
         {dirty && !busy && <button onClick={clearEdits} className="mr-auto text-xs text-gray-400 underline hover:text-gray-200">Undo all</button>}
         <button onClick={handlePreview} disabled={!dirty || busy} className="px-3 py-1.5 bg-gray-600 hover:bg-gray-500 text-gray-200 rounded text-sm disabled:opacity-50">
           Preview

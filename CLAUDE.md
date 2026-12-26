@@ -110,7 +110,7 @@ Playing: `GET /audio/{file_id}` sends the file, or the byte range the browser as
 
 ID3 version enum: `id3v1.1`, `id3v2.3`, `id3v2.4`, `none`. Default is `id3v2.4`. `id3v1.1` is written alongside a v2.3 tag, never alone.
 
-Streaming scan: `POST /api/v1/files/scan-stream` returns SSE events (`{type: "file", ...}` and `{type: "done", ...}`). Files are read 8 at a time in threads, as music may be on a slow network drive; the frontend shows them as they arrive. It only ever appends them (`addFiles`), as songs already in the list can be edited while the rest is loading. Max depth 5, max files 5000 (configurable).
+Streaming scan: `POST /api/v1/files/scan-stream` returns SSE events (`{type: "file", ...}` and `{type: "done", ...}`). Files are read 8 at a time in threads, as music may be on a slow network drive; the frontend shows them as they arrive. It only ever appends them (`addFiles`), as songs already in the list can be edited while the rest is loading. Songs changed since loading began (`changed`) are never shown in the older version the scan may have read. Max depth 5, max files 5000 (configurable).
 
 ### Frontend (`frontend/src/`)
 
@@ -118,7 +118,7 @@ Streaming scan: `POST /api/v1/files/scan-stream` returns SSE events (`{type: "fi
 - **`store/uiStore.ts`** — Zustand store for active panel (`rename | filename-tags | actions | musicbrainz | null`) and toasts
 - **`store/editStore.ts`** — Unsaved tag edits for the selection. Wrap anything that changes the selection in `guard()`, which asks before discarding edits
 - **`store/playerStore.ts`** — Music player around one `<audio>` element that lives outside React. `replaceFiles` tells it when files were edited or renamed, so the playing song is reloaded at the same position
-- **`store/jobStore.ts`** — `runJob` changes files one by one (4 at once), with progress, and updates the list as each is done. Use it for anything that writes many files. While it runs, `guard()` refuses to change the selection
+- **`store/jobStore.ts`** — Queue of changes to files, so the user can go on in another folder. Jobs run one after the other, each 4 files at once, and update the list as files are done. Use `add` for anything that writes many files. Files in `pending` can't be changed (`useSelectionPending`), so two jobs never hold the same file. A failed job stays with a "Try again" button. The queue lives in the browser tab
 - **`store/refreshFiles.ts`** — Re-reads changed files after a write that is not a job; keeps the selection. Use it instead of a rescan
 - **`api/`** — One module per backend route group. `filesApi.ts` contains both the axios-based methods and the `scanStream` SSE reader (uses raw `fetch` for streaming)
 - **`components/layout/AppShell.tsx`** — Top-level layout: sidebar (folder browse + tree + scan progress), main area (rename/MusicBrainz panel via `activePanel` + filter + file table + selection toolbar), tag panel on the right
@@ -126,6 +126,7 @@ Streaming scan: `POST /api/v1/files/scan-stream` returns SSE events (`{type: "fi
 - **`components/files/`** — `FolderTree` (ticked folders are the loaded ones; ticking adds a folder, clicking its name shows only that one), `FileFilter`, `FileTable`, `FileRow`, `SelectionToolbar`, `ScanProgressBar`
 - **`components/transform/`** — `FilenameTagsPanel` and `ActionsPanel`, both built on `TransformPanel` (live preview + apply)
 - **`components/player/`** — `PlayerBar`, shown at the bottom while a song is in the player
+- **`components/queue/`** — `SaveQueue`, at the bottom of the sidebar while there are jobs
 - **`components/rename/`** — Template and regex rename, preview table
 - **`components/musicbrainz/`** — MusicBrainz search + batch apply panel
 

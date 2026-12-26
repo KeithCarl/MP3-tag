@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import * as Tabs from '@radix-ui/react-tabs';
 import { useFileStore } from '../../store/fileStore';
+import { useSelectionPending } from '../../store/jobStore';
 import { useUIStore } from '../../store/uiStore';
 import { useRenamePreview } from '../../hooks/useRenamePreview';
 import { renameApi } from '../../api/renameApi';
@@ -30,7 +31,9 @@ export function RenamePanel() {
       : { mode, pattern: regexPattern, replacement: regexReplacement }
   ), [mode, templatePattern, regexPattern, regexReplacement]);
 
-  const { preview, loading, error } = useRenamePreview(fileIds, rule);
+  // Names are made from the tags, and a file can't be renamed while it waits to be saved
+  const busy = useSelectionPending();
+  const { preview, loading, error } = useRenamePreview(fileIds, rule, busy);
 
   const hasProblems = !!preview?.some((p) => p.error);
 
@@ -74,6 +77,7 @@ export function RenamePanel() {
         <Tabs.Content value="template"><TemplateInput tokens={NAME_TOKENS} pattern={templatePattern} onChange={setTemplatePattern} /></Tabs.Content>
         <Tabs.Content value="regex"><RegexRename pattern={regexPattern} replacement={regexReplacement} onPatternChange={setRegexPattern} onReplacementChange={setRegexReplacement} /></Tabs.Content>
       </Tabs.Root>
+      {busy && <p className="text-xs text-gray-400">These songs are being saved. The preview is shown when that is done.</p>}
       {loading && <div className="flex justify-center"><LoadingSpinner size="sm" /></div>}
       {preview && <RenamePreviewTable previews={preview} />}
       {error && <p className="text-red-400 text-xs">{error}</p>}

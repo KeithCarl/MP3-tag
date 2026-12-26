@@ -11,15 +11,13 @@ interface FileStore extends ViewOptions {
   selectedIds: Set<string>;
   /** Where a shift-click range starts. */
   anchorId: string | null;
+  /** Files changed since the list was last set, by old file_id. The scan may have read them before that. */
+  changed: Map<string, MP3FileInfo>;
   setFiles: (files: MP3FileInfo[]) => void;
   /** Adds newly loaded files. Never touches the others, which may have been edited meanwhile. */
   addFiles: (files: MP3FileInfo[]) => void;
-  /**
-   * Swaps files for new versions, keyed by old file_id. The id may change.
-   * With `keepHidden`, files that no longer match the filter stay selected until dropHiddenSelection.
-   */
-  replaceFiles: (updated: Map<string, MP3FileInfo>, keepHidden?: boolean) => void;
-  dropHiddenSelection: () => void;
+  /** Swaps files for new versions, keyed by old file_id. The id may change. */
+  replaceFiles: (updated: Map<string, MP3FileInfo>) => void;
   setFilter: (filter: string) => void;
   toggleSort: (field: SortField) => void;
   selectOnly: (id: string) => void;
@@ -39,26 +37,25 @@ function keepVisible(s: FileStore, selectedIds: Set<string>): Set<string> {
 
 export const useFileStore = create<FileStore>((set) => ({
   files: [],
+  changed: new Map(),
   selectedIds: new Set(),
   anchorId: null,
   filter: '',
   sortField: 'filename',
   sortDir: 'asc',
 
-  setFiles: (files) => set((s) => ({ files, selectedIds: keepVisible({ ...s, files }, s.selectedIds) })),
+  setFiles: (files) => set((s) => ({ files, changed: new Map(), selectedIds: keepVisible({ ...s, files }, s.selectedIds) })),
 
-  addFiles: (added) => set((s) => ({ files: [...s.files, ...added] })),
+  addFiles: (added) => set((s) => ({ files: [...s.files, ...added.map((f) => s.changed.get(f.file_id) ?? f)] })),
 
-  replaceFiles: (updated, keepHidden = false) => {
+  replaceFiles: (updated) => {
     set((s) => {
       const files = s.files.map((f) => updated.get(f.file_id) ?? f);
       const selected = new Set([...s.selectedIds].map((id) => updated.get(id)?.file_id ?? id));
-      return { files, selectedIds: keepHidden ? selected : keepVisible({ ...s, files }, selected) };
+      return { files, changed: new Map([...s.changed, ...updated]), selectedIds: keepVisible({ ...s, files }, selected) };
     });
     usePlayerStore.getState().filesReplaced(updated);
   },
-
-  dropHiddenSelection: () => set((s) => ({ selectedIds: keepVisible(s, s.selectedIds) })),
 
   setFilter: (filter) => set((s) => ({ filter, selectedIds: keepVisible({ ...s, filter }, s.selectedIds) })),
 

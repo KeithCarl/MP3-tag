@@ -3,6 +3,7 @@ import type { MouseEvent } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import { useFileStore, useVisibleFiles } from '../../store/fileStore';
 import { useEditStore } from '../../store/editStore';
+import { useJobStore } from '../../store/jobStore';
 import { usePlayerStore } from '../../store/playerStore';
 import type { SortField } from '../../store/visibleFiles';
 import { FileFilter } from './FileFilter';
@@ -26,6 +27,7 @@ export function FileTable({ emptyMessage }: { emptyMessage: string }) {
   const { files, selectedIds, sortField, sortDir, toggleSort, selectAll, clearSelection } = useFileStore();
   const guard = useEditStore((s) => s.guard);
   const visible = useVisibleFiles();
+  const pending = useJobStore((s) => s.pending);
   const playingId = usePlayerStore((s) => (s.playing ? s.file?.file_id : undefined));
   const togglePlay = usePlayerStore((s) => s.toggle);
 
@@ -84,6 +86,7 @@ export function FileTable({ emptyMessage }: { emptyMessage: string }) {
                 key={f.file_id}
                 file={f}
                 selected={selectedIds.has(f.file_id)}
+                saving={pending.has(f.file_id)}
                 playing={f.file_id === playingId}
                 onRowClick={handleRowClick}
                 onCheckbox={handleCheckbox}

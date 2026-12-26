@@ -1,8 +1,6 @@
 import { create } from 'zustand';
 import type { ID3VersionOption } from '../api/tagsApi';
 import type { TagData } from '../types/mp3File';
-import { useJobStore } from './jobStore';
-import { useUIStore } from './uiStore';
 
 interface EditStore {
   /** Unsaved changes for the selected files. A missing field is kept, '' removes the tag. */
@@ -15,10 +13,7 @@ interface EditStore {
   clearEdits: () => void;
   setVersion: (v: ID3VersionOption) => void;
   setBackup: (v: boolean) => void;
-  /**
-   * Runs the action now, or after confirmation if it would lose unsaved changes.
-   * Refuses while files are being saved, as the selection must not change then.
-   */
+  /** Runs the action now, or after confirmation if it would lose unsaved changes. */
   guard: (action: () => void) => void;
   answerGuard: (discard: boolean) => void;
 }
@@ -39,8 +34,7 @@ export const useEditStore = create<EditStore>((set, get) => ({
   setVersion: (version) => set({ version }),
   setBackup: (backup) => set({ backup }),
   guard: (action) => {
-    if (useJobStore.getState().job) useUIStore.getState().addToast('Wait until saving is done');
-    else if (Object.keys(get().edits).length === 0) action();
+    if (Object.keys(get().edits).length === 0) action();
     else set({ pendingAction: action });
   },
   answerGuard: (discard) => {
