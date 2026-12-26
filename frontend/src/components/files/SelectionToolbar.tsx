@@ -1,7 +1,7 @@
 import { useFileStore } from '../../store/fileStore';
 import { useUIStore } from '../../store/uiStore';
 import { useEditStore } from '../../store/editStore';
-import { FileEdit, FileInput, Music, Wand2 } from 'lucide-react';
+import { FileEdit, FileInput, Music, Sparkles, Wand2 } from 'lucide-react';
 
 export function SelectionToolbar() {
   const { selectedIds, clearSelection } = useFileStore();
@@ -24,6 +24,9 @@ export function SelectionToolbar() {
       </button>
       <button onClick={() => setPanel('musicbrainz')} className="flex items-center gap-1 px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded text-sm text-gray-200">
         <Music className="h-4 w-4" /> MusicBrainz
+      </button>
+      <button onClick={() => setPanel('lookup')} className="flex items-center gap-1 px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded text-sm text-gray-200">
+        <Sparkles className="h-4 w-4" /> Find tags
       </button>
       <button onClick={() => guard(clearSelection)} className="ml-auto text-xs text-gray-400 underline hover:text-gray-200">
         Clear selection

@@ -30,3 +30,10 @@ def allowed_root_override(tmp_path: Path, monkeypatch):
     """Override ALLOWED_ROOT to tmp_path for tests."""
     monkeypatch.setattr(settings, "allowed_root", str(tmp_path))
     return tmp_path
+
+
+@pytest.fixture(autouse=True)
+def no_waiting(monkeypatch):
+    """Tests never talk to the real websites, so there is no need to be patient."""
+    monkeypatch.setattr(settings, "musicbrainz_rate_limit_seconds", 0)
+    monkeypatch.setattr(settings, "musicbrainz_retry_seconds", (0, 0, 0))

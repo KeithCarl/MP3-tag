@@ -9,3 +9,5 @@ pytest-asyncio>=0.23
 ruff>=0.4
 respx>=0.21
 anyio>=4.0
+# Finds the BPM. Only made for these systems; without it the rest of the app works
+essentia==2.1b6.dev1389; sys_platform == "linux" and platform_machine == "x86_64" and python_version < "3.14"

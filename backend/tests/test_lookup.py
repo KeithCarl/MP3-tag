@@ -1,0 +1,272 @@
+"""Tests for finding BPM, genre and lyrics. Nothing here uses the real websites."""
+import math
+import struct
+import subprocess
+import sys
+from types import SimpleNamespace
+
+import httpx
+import pytest
+import respx
+from fastapi.testclient import TestClient
+
+from app.api import lookup
+from app.dependencies import register_file
+from app.models.file_info import TagData
+from app.services import bpm_service, bpm_worker, genre_service, lyrics_service
+from app.services.song_match import plain_title, same_artist, same_title
+from app.services.tag_writer import write_tags
+from main import app
+
+MB = "https://musicbrainz.org/ws/2/recording"
+LRC = "https://lrclib.net/api"
+
+
+@pytest.fixture
+def client():
+    return TestClient(app)
+
+
+@pytest.fixture
+def song(sample_mp3, monkeypatch):
+    """ABBA - Waterloo, 165 seconds. Its bytes must never change."""
+    tags = TagData(title="Waterloo", artist="ABBA", album="Waterloo")
+    write_tags(str(sample_mp3), tags, dry_run=False, backup=False)
+    monkeypatch.setattr(
+        lookup, "MP3", lambda path: SimpleNamespace(info=SimpleNamespace(length=165.2))
+    )
+    monkeypatch.setattr(lyrics_service, "_PAUSE_SECONDS", 0)
+    before = sample_mp3.read_bytes()
+    yield register_file(str(sample_mp3))
+    assert sample_mp3.read_bytes() == before
+    assert not sample_mp3.with_name(sample_mp3.name + ".bak").exists()
+
+
+def genres(**votes):
+    return [{"name": name.replace("_", " "), "count": n} for name, n in votes.items()]
+
+
+def recording(id_="r1", title="Waterloo", artist="ABBA", **more):
+    credit = [{"name": artist, "artist": {"name": artist, "genres": more.pop("artist_genres", [])}}]
+    return {"id": id_, "title": title, "artist-credit": credit, **more}
+
+
+def lyrics(synced="[00:01.00] My", plain="My", **more):
+    return {
+        "trackName": "Waterloo", "artistName": "ABBA", "albumName": "Waterloo", "duration": 166.0,
+        "instrumental": False, "syncedLyrics": synced, "plainLyrics": plain, **more,
+    }
+
+
+# --- Recognising a song ---
+
+@pytest.mark.parametrize("a,b", [
+    ("Song - Remastered 2011", "Song"),
+    ("Song (2011 Remaster)", "song"),
+    ("Song (feat. Someone)", "Song"),
+    ("Don't Stop", "Don’t stop!"),
+    ("Déjà Vu", "Deja vu"),
+    ("Rock & Roll", "Rock and Roll"),
+])
+def test_same_title(a, b):
+    assert same_title(a, b)
+
+
+@pytest.mark.parametrize("a,b", [
+    ("Waterloo", "Waterloo Sunset"),
+    ("Song Part 1", "Song Part 2"),
+    ("!!!", "???"),
+    ("愛", "夢"),
+    ("Delivered", "Deliver"),
+])
+def test_other_title(a, b):
+    assert not same_title(a, b)
+
+
+def test_title_is_never_emptied():
+    assert plain_title("(Live)") == "(Live)"
+    assert plain_title("(I Can't Get No) Satisfaction") == "(I Can't Get No) Satisfaction"
+
+
+def test_same_artist():
+    assert same_artist("The Beatles", "Beatles")
+    assert same_artist("Beyoncé feat. JAY-Z", "Beyoncé")
+    assert not same_artist("ABBA", "Björn Again")
+
+
+# --- Genre ---
+
+@respx.mock
+def test_three_most_voted_genres(client, song):
+    respx.get(MB).respond(json={"recordings": [recording()]})
+    respx.get(f"{MB}/r1").respond(json=recording(genres=genres(rock=1, europop=3, pop=9, hip_hop=2, noise=0)))
+    assert client.get(f"/api/v1/lookup/genre/{song}").json() == {"value": "Pop; Europop; Hip Hop", "note": ""}
+
+
+@respx.mock
+def test_genre_of_album_then_artist(client, song):
+    respx.get(MB).respond(json={"recordings": [recording()]})
+    this = {"title": "Waterloo", "genres": [], "release-group": {"id": "g", "genres": genres(glam_rock=2)}}
+    other = {"title": "Party Mix", "genres": genres(techno=9), "release-group": {"id": "h", "genres": []}}
+    route = respx.get(f"{MB}/r1").respond(
+        json=recording(releases=[other, this], artist_genres=genres(pop=5))
+    )
+    assert client.get(f"/api/v1/lookup/genre/{song}").json() == {"value": "Glam Rock", "note": "Genre of the album"}
+    route.respond(json=recording(releases=[other], artist_genres=genres(pop=5)))
+    assert client.get(f"/api/v1/lookup/genre/{song}").json() == {"value": "Pop", "note": "Genre of the artist"}
+    route.respond(json=recording())
+    assert client.get(f"/api/v1/lookup/genre/{song}").json() == {"value": None, "note": "No genre known"}
+
+
+@respx.mock
+def test_genre_of_another_song_is_refused(client, song):
+    wrong = [recording(title="Waterloo Sunset"), recording(artist="Doctor and the Medics")]
+    respx.get(MB).respond(json={"recordings": wrong})
+    assert client.get(f"/api/v1/lookup/genre/{song}").json() == {"value": None, "note": "Song not found"}
+
+
+@respx.mock
+def test_genre_uses_the_recording_with_votes(client, song):
+    voted = recording("r2", tags=[{"name": "pop", "count": 4}])
+    respx.get(MB).respond(json={"recordings": [recording(), voted]})
+    route = respx.get(f"{MB}/r2").respond(json=recording("r2", genres=genres(pop=4)))
+    assert client.get(f"/api/v1/lookup/genre/{song}").json()["value"] == "Pop"
+    assert route.called
+
+
+@pytest.mark.parametrize("name,expected", [
+    ("contemporary r&b", "Contemporary R&B"), ("k-pop", "K-Pop"), ("edm", "EDM"),
+    ("synth-pop", "Synth-Pop"), ("uk garage", "UK Garage"),
+])
+def test_genre_names(name, expected):
+    assert genre_service._write_name(name) == expected
+
+
+@respx.mock
+def test_busy_musicbrainz_is_tried_again(client, song):
+    route = respx.get(MB)
+    route.side_effect = [httpx.Response(503), httpx.Response(503), httpx.Response(200, json={"recordings": []})]
+    assert client.get(f"/api/v1/lookup/genre/{song}").json()["note"] == "Song not found"
+    route.side_effect = None
+    route.respond(503)
+    resp = client.get(f"/api/v1/lookup/genre/{song}")
+    assert (resp.status_code, resp.json()["detail"]) == (502, "MusicBrainz is busy. Try again later.")
+
+
+# --- Lyrics ---
+
+@respx.mock
+def test_lyrics_with_times(client, song):
+    route = respx.get(f"{LRC}/get").respond(json=lyrics())
+    assert client.get(f"/api/v1/lookup/lyrics/{song}").json() == {"value": "[00:01.00] My", "note": ""}
+    assert dict(route.calls[0].request.url.params) == {
+        "track_name": "Waterloo", "artist_name": "ABBA", "album_name": "Waterloo", "duration": "165",
+    }
+
+
+@respx.mock
+def test_lyrics_with_times_from_the_search(client, song):
+    respx.get(f"{LRC}/get").respond(json=lyrics(synced=None))
+    search = respx.get(f"{LRC}/search").respond(json=[lyrics("[00:02.00] far", duration=168), lyrics("[00:01.00] near", duration=165)])
+    assert client.get(f"/api/v1/lookup/lyrics/{song}").json()["value"] == "[00:01.00] near"
+    search.respond(json=[])
+    assert client.get(f"/api/v1/lookup/lyrics/{song}").json() == {"value": "My", "note": "Without times"}
+
+
+@respx.mock
+@pytest.mark.parametrize("wrong", [
+    {"duration": 300}, {"artistName": "Someone Else"}, {"trackName": "Waterloo Sunset"},
+])
+def test_lyrics_of_another_song_are_refused(client, song, wrong):
+    respx.get(f"{LRC}/get").respond(json=lyrics(**wrong))
+    respx.get(f"{LRC}/search").respond(json=[lyrics(**wrong)])
+    assert client.get(f"/api/v1/lookup/lyrics/{song}").json() == {"value": None, "note": "No lyrics found"}
+
+
+@respx.mock
+def test_instrumental(client, song):
+    respx.get(f"{LRC}/get").respond(json=lyrics(None, None, instrumental=True))
+    assert client.get(f"/api/v1/lookup/lyrics/{song}").json() == {"value": None, "note": "Instrumental, no lyrics"}
+
+
+@respx.mock
+def test_lyrics_waits_as_long_as_asked(client, song, monkeypatch):
+    waits = []
+
+    async def sleep(seconds):
+        waits.append(seconds)
+
+    monkeypatch.setattr(lyrics_service.asyncio, "sleep", sleep)
+    busy = httpx.Response(429, headers={"Retry-After": "7"})
+    route = respx.get(f"{LRC}/get")
+    route.side_effect = [busy, httpx.Response(200, json=lyrics())]
+    assert client.get(f"/api/v1/lookup/lyrics/{song}").json()["value"]
+    assert 7 <= max(waits) <= 7 * 1.3
+    route.side_effect = [busy] * 3
+    assert client.get(f"/api/v1/lookup/lyrics/{song}").json()["detail"] == "LRCLIB is busy. Try again later."
+
+
+@respx.mock
+def test_website_down(client, song):
+    respx.get(f"{LRC}/get").mock(side_effect=httpx.ConnectError("no"))
+    resp = client.get(f"/api/v1/lookup/lyrics/{song}")
+    assert (resp.status_code, resp.json()["detail"]) == (502, "Could not reach LRCLIB: ConnectError")
+
+
+@respx.mock
+def test_song_without_name_is_not_searched(client, song, monkeypatch):
+    monkeypatch.setattr(lookup, "read_tags", lambda path: (TagData(artist="ABBA"), None))
+    for kind in ("genre", "lyrics"):
+        note = client.get(f"/api/v1/lookup/{kind}/{song}").json()["note"]
+        assert note == "Needs a title and an artist"
+    assert not respx.calls
+
+
+# --- BPM ---
+
+def fake_worker(monkeypatch, tmp_path, code):
+    script = tmp_path / "worker.py"
+    script.write_text(code)
+    monkeypatch.setattr(bpm_service, "_WORKER", script)
+
+
+@pytest.mark.parametrize("output,status,body", [
+    ('{"bpm": 120}', 200, {"value": "120", "note": ""}),
+    ('{"bpm": null}', 200, {"value": None, "note": "No clear beat"}),
+    ('{"error": "missing"}', 501, {"detail": "BPM is not available on this server"}),
+    ('{"error": "x"}', 422, {"detail": "This song can't be played, so it has no BPM"}),
+])
+def test_bpm_answers(client, song, monkeypatch, tmp_path, output, status, body):
+    fake_worker(monkeypatch, tmp_path, f"print('noise from a library')\nprint({output!r})")
+    resp = client.get(f"/api/v1/lookup/bpm/{song}")
+    assert (resp.status_code, resp.json()) == (status, body)
+
+
+def test_crash_and_endless_analysis_do_no_harm(client, song, monkeypatch, tmp_path):
+    fake_worker(monkeypatch, tmp_path, "import os; os.abort()")
+    assert client.get(f"/api/v1/lookup/bpm/{song}").status_code == 422
+    monkeypatch.setattr(bpm_service, "_TIMEOUT_SECONDS", 0.3)
+    fake_worker(monkeypatch, tmp_path, "import time; time.sleep(60)")
+    assert client.get(f"/api/v1/lookup/bpm/{song}").json()["detail"] == "Listening to this song took too long"
+
+
+def test_library_missing(monkeypatch):
+    monkeypatch.setitem(sys.modules, "essentia", None)
+    assert bpm_worker.main("x.mp3", "0", "1") == {"error": "missing"}
+
+
+@pytest.mark.parametrize("bpm", [90, 120])
+def test_real_beat(tmp_path, bpm):
+    pytest.importorskip("essentia")
+    rate, path = 44100, tmp_path / "beat.wav"
+    step = rate * 60 // bpm
+    beat = [int(25000 * math.exp(-i / 1500) * math.sin(i / 12)) for i in range(step)] * (bpm // 2)
+    data = struct.pack(f"<{len(beat)}h", *beat)
+    header = struct.pack("<4sI4s4sIHHIIHH4sI", b"RIFF", 36 + len(data), b"WAVE", b"fmt ", 16, 1, 1, rate, rate * 2, 2, 16, b"data", len(data))
+    path.write_bytes(header + data)
+    out = subprocess.run([sys.executable, bpm_worker.__file__, str(path), "0", "30"], capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == f'{{"bpm": {bpm}}}'
+
+
+def test_unknown_file(client):
+    assert client.get("/api/v1/lookup/bpm/nope").status_code == 404
