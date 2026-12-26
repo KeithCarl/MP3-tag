@@ -93,3 +93,4 @@ class FolderTreeResponse(BaseModel):
 class LookupResult(BaseModel):
     value: str | None = None
     note: str = ""  # why there is no value, or where it comes from
+    retry: bool = False  # no value now, but maybe later

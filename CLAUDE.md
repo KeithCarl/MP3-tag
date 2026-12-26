@@ -108,7 +108,7 @@ Browsing: `GET /files/tree` without a path opens `ALLOWED_ROOT`.
 
 Covers: `cover_id` in the file info is a fingerprint of the picture, `null` if there is none. Uploads are the raw JPEG/PNG body, max 10 MB, checked by content. Online covers are found through MusicBrainz and downloaded by release ID from coverartarchive.org, so the server needs internet access to both.
 
-Finding tags: `GET /lookup/{bpm|genre|lyrics}/{file_id}` only finds, never writes; the user checks the result and the frontend saves it. `bpm_service` listens to two minutes of the song with Essentia, in a separate process (`bpm_worker.py`) because the analysis blocks everything in its own; Essentia only exists for Linux x86_64, without it the answer is 501. `genre_service` takes the most voted MusicBrainz genres of the song, else album, else artist. `lyrics_service` uses LRCLIB (needs internet access to lrclib.net), one request at a time and honouring `Retry-After`. `song_match.py` decides whether a result is the same song.
+Finding tags: `GET /lookup/{bpm|genre|lyrics}/{file_id}` only finds, never writes; the user checks the result and the frontend saves it. `bpm_service` listens to two minutes of the song with Essentia, in a separate process (`bpm_worker.py`) because the analysis blocks everything in its own; Essentia only exists for Linux x86_64, without it the answer is 501. `genre_service` takes the most voted MusicBrainz genres of the song, else of the album, else Apple's genre (`apple_service`, iTunes search, one request per 3 seconds), else those of the artist. MusicBrainz often refuses requests (503) when it is overloaded, so `_mb_get` keeps trying for 15 seconds, or 30 for genres; if that fails, a search asks only Apple for the next 2 minutes (`first=true` starts a new search). `retry: true` in the answer means it may work later, which gives a "Try again" button. `lyrics_service` uses LRCLIB (needs internet access to lrclib.net), one request at a time and honouring `Retry-After`. `song_match.py` decides whether a result is the same song.
 
 Playing: `GET /audio/{file_id}` sends the file, or the byte range the browser asks for.
 
@@ -148,8 +148,7 @@ API base URL is set via `VITE_API_BASE_URL` env var (falls back to `http://local
 |---|---|---|
 | `ALLOWED_ROOT` | `/music` | Filesystem jail for all file operations |
 | `CORS_ORIGINS` | `["http://localhost:5173"]` | Allowed CORS origins (JSON array) |
-| `MUSICBRAINZ_USER_AGENT` | `MP3TagEditor/1.0 (...)` | Name of the app, required by MusicBrainz and LRCLIB |
-| `MUSICBRAINZ_RETRY_SECONDS` | `[2, 4, 8]` | Pauses before trying again when MusicBrainz is busy |
+| `MUSICBRAINZ_USER_AGENT` | `MP3TagEditor/1.0 (...)` | Name of the app, required by MusicBrainz and LRCLIB, also sent to Apple |
 | `MAX_SCAN_DEPTH` | `5` | Max directory recursion depth |
 | `MAX_SCAN_FILES` | `5000` | Cap on scan results |
 

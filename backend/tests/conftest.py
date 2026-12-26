@@ -6,6 +6,7 @@ from pathlib import Path
 
 from app.dependencies import clear_registry, register_file
 from app.config import settings
+from app.services import apple_service, genre_service, musicbrainz_service
 from tests.helpers import create_minimal_mp3  # noqa: F401 – re-exported for test files
 
 
@@ -36,4 +37,8 @@ def allowed_root_override(tmp_path: Path, monkeypatch):
 def no_waiting(monkeypatch):
     """Tests never talk to the real websites, so there is no need to be patient."""
     monkeypatch.setattr(settings, "musicbrainz_rate_limit_seconds", 0)
-    monkeypatch.setattr(settings, "musicbrainz_retry_seconds", (0, 0, 0))
+    monkeypatch.setattr(musicbrainz_service, "_RETRY_SECONDS", 0)
+    monkeypatch.setattr(musicbrainz_service, "_PATIENCE_SECONDS", 0)
+    monkeypatch.setattr(genre_service, "_PATIENCE_SECONDS", 0)
+    monkeypatch.setattr(genre_service, "_rest_until", float("-inf"))
+    monkeypatch.setattr(apple_service, "_PAUSE_SECONDS", 0)

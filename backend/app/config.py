@@ -7,7 +7,6 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:5173"]
     musicbrainz_user_agent: str = "MP3TagEditor/1.0 (admin@example.com)"
     musicbrainz_rate_limit_seconds: float = 1.1
-    musicbrainz_retry_seconds: tuple[float, ...] = (2, 4, 8)
     default_backup_suffix: str = ".bak"
     max_scan_depth: int = 5
     max_scan_files: int = 5000

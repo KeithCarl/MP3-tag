@@ -1,4 +1,5 @@
 """Tests for finding BPM, genre and lyrics. Nothing here uses the real websites."""
+import asyncio
 import math
 import struct
 import subprocess
@@ -11,14 +12,18 @@ import respx
 from fastapi.testclient import TestClient
 
 from app.api import lookup
+from app.config import settings
 from app.dependencies import register_file
 from app.models.file_info import TagData
-from app.services import bpm_service, bpm_worker, genre_service, lyrics_service
+from app.services import (
+    apple_service, bpm_service, bpm_worker, genre_service, lyrics_service, musicbrainz_service,
+)
 from app.services.song_match import plain_title, same_artist, same_title
 from app.services.tag_writer import write_tags
 from main import app
 
 MB = "https://musicbrainz.org/ws/2/recording"
+APPLE = "https://itunes.apple.com/search"
 LRC = "https://lrclib.net/api"
 
 
@@ -49,6 +54,30 @@ def genres(**votes):
 def recording(id_="r1", title="Waterloo", artist="ABBA", **more):
     credit = [{"name": artist, "artist": {"name": artist, "genres": more.pop("artist_genres", [])}}]
     return {"id": id_, "title": title, "artist-credit": credit, **more}
+
+
+def apple(genre="Pop", title="Waterloo", artist="ABBA"):
+    return {"trackName": title, "artistName": artist, "primaryGenreName": genre}
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """Time that only passes by sleeping. Holds the moment of every request in `requests`."""
+    now = SimpleNamespace(time=1000.0, requests=[])
+
+    async def sleep(seconds):
+        now.time += seconds
+
+    for service in (musicbrainz_service, apple_service, genre_service):
+        monkeypatch.setattr(service, "time", SimpleNamespace(monotonic=lambda: now.time))
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+    monkeypatch.setattr(settings, "musicbrainz_rate_limit_seconds", 1.1)
+    monkeypatch.setattr(musicbrainz_service, "_last_request_time", float("-inf"))
+    monkeypatch.setattr(musicbrainz_service, "_RETRY_SECONDS", 2)
+    monkeypatch.setattr(genre_service, "_PATIENCE_SECONDS", 30)
+    monkeypatch.setattr(apple_service, "_PAUSE_SECONDS", 3)
+    monkeypatch.setattr(apple_service, "_last_request", float("-inf"))
+    return now
 
 
 def lyrics(synced="[00:01.00] My", plain="My", **more):
@@ -100,29 +129,31 @@ def test_same_artist():
 def test_three_most_voted_genres(client, song):
     respx.get(MB).respond(json={"recordings": [recording()]})
     respx.get(f"{MB}/r1").respond(json=recording(genres=genres(rock=1, europop=3, pop=9, hip_hop=2, noise=0)))
-    assert client.get(f"/api/v1/lookup/genre/{song}").json() == {"value": "Pop; Europop; Hip Hop", "note": ""}
+    assert client.get(f"/api/v1/lookup/genre/{song}").json() == {"value": "Pop; Europop; Hip Hop", "note": "", "retry": False}
 
 
 @respx.mock
 def test_genre_of_album_then_artist(client, song):
+    respx.get(APPLE).respond(json={"results": []})
     respx.get(MB).respond(json={"recordings": [recording()]})
     this = {"title": "Waterloo", "genres": [], "release-group": {"id": "g", "genres": genres(glam_rock=2)}}
     other = {"title": "Party Mix", "genres": genres(techno=9), "release-group": {"id": "h", "genres": []}}
     route = respx.get(f"{MB}/r1").respond(
         json=recording(releases=[other, this], artist_genres=genres(pop=5))
     )
-    assert client.get(f"/api/v1/lookup/genre/{song}").json() == {"value": "Glam Rock", "note": "Genre of the album"}
+    assert client.get(f"/api/v1/lookup/genre/{song}").json() == {"value": "Glam Rock", "note": "Genre of the album", "retry": False}
     route.respond(json=recording(releases=[other], artist_genres=genres(pop=5)))
-    assert client.get(f"/api/v1/lookup/genre/{song}").json() == {"value": "Pop", "note": "Genre of the artist"}
+    assert client.get(f"/api/v1/lookup/genre/{song}").json() == {"value": "Pop", "note": "Genre of the artist", "retry": False}
     route.respond(json=recording())
-    assert client.get(f"/api/v1/lookup/genre/{song}").json() == {"value": None, "note": "No genre known"}
+    assert client.get(f"/api/v1/lookup/genre/{song}").json() == {"value": None, "note": "No genre known", "retry": False}
 
 
 @respx.mock
 def test_genre_of_another_song_is_refused(client, song):
+    respx.get(APPLE).respond(json={"results": [apple(title="Waterloo Sunset"), apple(artist="Other"), apple("Music")]})
     wrong = [recording(title="Waterloo Sunset"), recording(artist="Doctor and the Medics")]
     respx.get(MB).respond(json={"recordings": wrong})
-    assert client.get(f"/api/v1/lookup/genre/{song}").json() == {"value": None, "note": "Song not found"}
+    assert client.get(f"/api/v1/lookup/genre/{song}").json() == {"value": None, "note": "Song not found", "retry": False}
 
 
 @respx.mock
@@ -142,15 +173,95 @@ def test_genre_names(name, expected):
     assert genre_service._write_name(name) == expected
 
 
+def ask(client, song, first=True):
+    return client.get(f"/api/v1/lookup/genre/{song}", params={"first": first})
+
+
 @respx.mock
-def test_busy_musicbrainz_is_tried_again(client, song):
-    route = respx.get(MB)
-    route.side_effect = [httpx.Response(503), httpx.Response(503), httpx.Response(200, json={"recordings": []})]
-    assert client.get(f"/api/v1/lookup/genre/{song}").json()["note"] == "Song not found"
-    route.side_effect = None
-    route.respond(503)
-    resp = client.get(f"/api/v1/lookup/genre/{song}")
-    assert (resp.status_code, resp.json()["detail"]) == (502, "MusicBrainz is busy. Try again later.")
+def test_waits_for_a_busy_musicbrainz(client, song, clock):
+    apple_route = respx.get(APPLE)
+
+    def answer(request):
+        clock.requests.append(clock.time)
+        if clock.time < 1025:
+            return httpx.Response(503, headers={"Retry-After": "1"})
+        return httpx.Response(200, json={"recordings": [recording()]})
+
+    respx.get(MB).mock(side_effect=answer)
+    respx.get(f"{MB}/r1").respond(json=recording(genres=genres(pop=1)))
+    assert ask(client, song).json()["value"] == "Pop"
+    assert not apple_route.called
+    gaps = [b - a for a, b in zip(clock.requests, clock.requests[1:])]
+    assert len(gaps) > 10 and min(gaps) >= 1.1
+
+
+@respx.mock
+def test_never_waits_longer_than_30_seconds(client, song, clock):
+    respx.get(MB).mock(side_effect=lambda r: httpx.Response(200 if clock.time > 1020 else 503, json={"recordings": [recording()]}))
+    respx.get(f"{MB}/r1").respond(503)
+    respx.get(APPLE).respond(json={"results": [apple()]})
+    assert ask(client, song).json() == {"value": "Pop", "note": "From Apple", "retry": False}
+    assert 1020 < clock.time <= 1030
+
+
+@respx.mock
+def test_busy_musicbrainz_is_left_alone_for_a_while(client, song, clock):
+    musicbrainz = respx.get(MB).respond(503)
+    respx.get(APPLE).respond(json={"results": [apple()]})
+    assert ask(client, song).json()["note"] == "From Apple"
+    count, start = musicbrainz.call_count, clock.time
+    assert ask(client, song, first=False).json()["note"] == "From Apple"
+    assert musicbrainz.call_count == count and clock.time - start <= 3
+    # A new search, or two minutes later
+    ask(client, song, first=True)
+    assert musicbrainz.call_count > count
+    count = musicbrainz.call_count
+    clock.time += 121
+    ask(client, song, first=False)
+    assert musicbrainz.call_count > count
+
+
+@respx.mock
+def test_musicbrainz_down(client, song):
+    respx.get(MB).mock(side_effect=httpx.ConnectError("no"))
+    respx.get(APPLE).respond(json={"results": [apple("Other"), apple("Schlager")]})
+    assert ask(client, song).json()["value"] == "Schlager"
+
+
+@respx.mock
+def test_apple_is_asked_before_the_artist(client, song):
+    respx.get(MB).respond(json={"recordings": [recording()]})
+    respx.get(f"{MB}/r1").respond(json=recording(artist_genres=genres(disco=5)))
+    route = respx.get(APPLE).respond(json={"results": [apple()]})
+    assert ask(client, song).json()["value"] == "Pop"
+    # Apple being down is no reason to fail
+    route.respond(500)
+    assert ask(client, song).json() == {"value": "Disco", "note": "Genre of the artist", "retry": False}
+
+
+@respx.mock
+def test_song_can_be_tried_again_later(client, song):
+    respx.get(MB).respond(503)
+    route = respx.get(APPLE).respond(json={"results": []})
+    assert ask(client, song).json()["retry"] is True
+    route.respond(403)
+    for first in (True, False):
+        resp = ask(client, song, first)
+        assert (resp.status_code, resp.json()["detail"]) == (502, "MusicBrainz and Apple don't answer. Try again later.")
+
+
+@respx.mock
+def test_apple_is_not_asked_too_often(client, song, clock):
+    respx.get(MB).respond(json={"recordings": []})
+
+    def answer(request):
+        clock.requests.append(clock.time)
+        return httpx.Response(403 if len(clock.requests) < 3 else 200, json={"results": [apple()]})
+
+    respx.get(APPLE).mock(side_effect=answer)
+    for _ in range(3):
+        assert ask(client, song).json()["value"] == "Pop"
+    assert min(b - a for a, b in zip(clock.requests, clock.requests[1:])) >= 3
 
 
 # --- Lyrics ---
@@ -158,7 +269,7 @@ def test_busy_musicbrainz_is_tried_again(client, song):
 @respx.mock
 def test_lyrics_with_times(client, song):
     route = respx.get(f"{LRC}/get").respond(json=lyrics())
-    assert client.get(f"/api/v1/lookup/lyrics/{song}").json() == {"value": "[00:01.00] My", "note": ""}
+    assert client.get(f"/api/v1/lookup/lyrics/{song}").json() == {"value": "[00:01.00] My", "note": "", "retry": False}
     assert dict(route.calls[0].request.url.params) == {
         "track_name": "Waterloo", "artist_name": "ABBA", "album_name": "Waterloo", "duration": "165",
     }
@@ -170,7 +281,7 @@ def test_lyrics_with_times_from_the_search(client, song):
     search = respx.get(f"{LRC}/search").respond(json=[lyrics("[00:02.00] far", duration=168), lyrics("[00:01.00] near", duration=165)])
     assert client.get(f"/api/v1/lookup/lyrics/{song}").json()["value"] == "[00:01.00] near"
     search.respond(json=[])
-    assert client.get(f"/api/v1/lookup/lyrics/{song}").json() == {"value": "My", "note": "Without times"}
+    assert client.get(f"/api/v1/lookup/lyrics/{song}").json() == {"value": "My", "note": "Without times", "retry": False}
 
 
 @respx.mock
@@ -180,13 +291,13 @@ def test_lyrics_with_times_from_the_search(client, song):
 def test_lyrics_of_another_song_are_refused(client, song, wrong):
     respx.get(f"{LRC}/get").respond(json=lyrics(**wrong))
     respx.get(f"{LRC}/search").respond(json=[lyrics(**wrong)])
-    assert client.get(f"/api/v1/lookup/lyrics/{song}").json() == {"value": None, "note": "No lyrics found"}
+    assert client.get(f"/api/v1/lookup/lyrics/{song}").json() == {"value": None, "note": "No lyrics found", "retry": False}
 
 
 @respx.mock
 def test_instrumental(client, song):
     respx.get(f"{LRC}/get").respond(json=lyrics(None, None, instrumental=True))
-    assert client.get(f"/api/v1/lookup/lyrics/{song}").json() == {"value": None, "note": "Instrumental, no lyrics"}
+    assert client.get(f"/api/v1/lookup/lyrics/{song}").json() == {"value": None, "note": "Instrumental, no lyrics", "retry": False}
 
 
 @respx.mock
@@ -231,8 +342,8 @@ def fake_worker(monkeypatch, tmp_path, code):
 
 
 @pytest.mark.parametrize("output,status,body", [
-    ('{"bpm": 120}', 200, {"value": "120", "note": ""}),
-    ('{"bpm": null}', 200, {"value": None, "note": "No clear beat"}),
+    ('{"bpm": 120}', 200, {"value": "120", "note": "", "retry": False}),
+    ('{"bpm": null}', 200, {"value": None, "note": "No clear beat", "retry": False}),
     ('{"error": "missing"}', 501, {"detail": "BPM is not available on this server"}),
     ('{"error": "x"}', 422, {"detail": "This song can't be played, so it has no BPM"}),
 ])

@@ -26,11 +26,11 @@ async def _read(file_id: str) -> tuple[str, TagData, float]:
     return path, tags, audio.info.length
 
 
-def _website_error(name: str, e: httpx.HTTPError) -> HTTPException:
+def _lrclib_error(e: httpx.HTTPError) -> HTTPException:
     status = e.response.status_code if isinstance(e, httpx.HTTPStatusError) else None
     if status in (429, 503):
-        return HTTPException(502, f"{name} is busy. Try again later.")
-    return HTTPException(502, f"Could not reach {name}: {status or type(e).__name__}")
+        return HTTPException(502, "LRCLIB is busy. Try again later.")
+    return HTTPException(502, f"Could not reach LRCLIB: {status or type(e).__name__}")
 
 
 @router.get("/bpm/{file_id}", response_model=LookupResult)
@@ -46,15 +46,15 @@ async def find_bpm(file_id: str):
 
 
 @router.get("/genre/{file_id}", response_model=LookupResult)
-async def find_genre(file_id: str):
-    """Search MusicBrainz for the genres of the song."""
+async def find_genre(file_id: str, first: bool = True):
+    """Search MusicBrainz, and else Apple, for the genres of the song. `first`: a new search starts."""
     _, tags, _ = await _read(file_id)
     if not tags.title or not tags.artist:
         return _NAME_NEEDED
     try:
-        return await genre_service.find_genre(tags)
-    except httpx.HTTPError as e:
-        raise _website_error("MusicBrainz", e)
+        return await genre_service.find_genre(tags, first)
+    except httpx.HTTPError:
+        raise HTTPException(502, "MusicBrainz and Apple don't answer. Try again later.")
 
 
 @router.get("/lyrics/{file_id}", response_model=LookupResult)
@@ -66,4 +66,4 @@ async def find_lyrics(file_id: str):
     try:
         return await lyrics_service.find_lyrics(tags, duration)
     except httpx.HTTPError as e:
-        raise _website_error("LRCLIB", e)
+        raise _lrclib_error(e)

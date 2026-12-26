@@ -1,13 +1,23 @@
-"""Genres of a song, as voted by the users of MusicBrainz."""
+"""Genres of a song, as voted by the users of MusicBrainz, or else from Apple."""
+import time
+
+import httpx
+
 from app.models.file_info import TagData
 from app.models.responses import LookupResult
-from app.services import musicbrainz_service
+from app.services import apple_service, musicbrainz_service
 from app.services.song_match import plain_artist, plain_title, same, same_artist, same_title
 
 MAX_GENRES = 3
+# How long to keep trying for one song, and how long to leave a busy MusicBrainz alone
+_PATIENCE_SECONDS = 30
+_REST_SECONDS = 120
 _URL = "https://musicbrainz.org/ws/2/recording"
 _UPPERCASE = {"edm", "ebm", "idm", "uk", "us", "nwobhm", "aor", "r&b", "dj", "j-pop", "k-pop"}
 _SPECIAL = {"j-pop": "J-Pop", "k-pop": "K-Pop"}
+
+_rest_until = float("-inf")
+_OF_ARTIST = "Genre of the artist"
 
 
 def _write_name(genre: str) -> str:
@@ -38,8 +48,45 @@ def _votes(recording: dict) -> int:
     return sum(max(tag.get("count", 0), 0) for tag in recording.get("tags") or [])
 
 
-async def find_genre(tags: TagData) -> LookupResult:
-    """Genres of the song, else of its album, else of its artist."""
+async def find_genre(tags: TagData, first: bool = True) -> LookupResult:
+    """
+    Genres of the song or its album, else from Apple, else of its artist.
+    After MusicBrainz was busy, the next songs only ask Apple for a while, unless
+    `first` says that a new search starts. Raises httpx.HTTPError if neither answers.
+    """
+    global _rest_until
+    problem: httpx.HTTPError | None = None
+    if first:
+        _rest_until = float("-inf")
+    resting = time.monotonic() < _rest_until
+    if resting:
+        result = LookupResult()
+    else:
+        try:
+            result = await _ask_musicbrainz(tags)
+        except httpx.HTTPError as e:
+            problem = e
+            result = LookupResult()
+            _rest_until = time.monotonic() + _REST_SECONDS
+    if result.value and result.note != _OF_ARTIST:
+        return result
+
+    no_answer = resting or problem is not None
+    try:
+        genre = await apple_service.find_genre(tags.title or "", tags.artist or "")
+    except httpx.HTTPError as e:
+        if no_answer:
+            raise problem or e
+        return result
+    if genre:
+        return LookupResult(value=genre, note="From Apple")
+    if no_answer:
+        return LookupResult(note="Not at Apple, and MusicBrainz is busy", retry=True)
+    return result
+
+
+async def _ask_musicbrainz(tags: TagData) -> LookupResult:
+    give_up_at = time.monotonic() + _PATIENCE_SECONDS
     quote = musicbrainz_service.quote_query
     title, artist, album = tags.title or "", tags.artist or "", tags.album or ""
     # "+" is required; the album only puts recordings from that album first
@@ -47,7 +94,7 @@ async def find_genre(tags: TagData) -> LookupResult:
     if album:
         query += f" release:{quote(plain_title(album))}"
     data = await musicbrainz_service._mb_get(
-        _URL, {"query": query, "fmt": "json", "limit": 50}
+        _URL, {"query": query, "fmt": "json", "limit": 50}, _PATIENCE_SECONDS
     )
     matches = [
         r for r in data.get("recordings", [])
@@ -66,6 +113,7 @@ async def find_genre(tags: TagData) -> LookupResult:
     song = await musicbrainz_service._mb_get(
         f"{_URL}/{best['id']}",
         {"inc": "genres+artists+releases+release-groups", "fmt": "json"},
+        give_up_at - time.monotonic(),
     )
     releases = [r for r in song.get("releases") or [] if album and same_title(album, r.get("title", ""))]
     groups = {r["release-group"]["id"]: r["release-group"] for r in releases if r.get("release-group")}
@@ -79,5 +127,5 @@ async def find_genre(tags: TagData) -> LookupResult:
     if value := _top_genres(*releases, *groups.values()):
         return LookupResult(value=value, note="Genre of the album")
     if value := _top_genres(*artists):
-        return LookupResult(value=value, note="Genre of the artist")
+        return LookupResult(value=value, note=_OF_ARTIST)
     return LookupResult(note="No genre known")
