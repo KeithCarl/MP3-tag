@@ -12,6 +12,8 @@ interface FileStore extends ViewOptions {
   /** Where a shift-click range starts. */
   anchorId: string | null;
   setFiles: (files: MP3FileInfo[]) => void;
+  /** Adds newly loaded files. Never touches the others, which may have been edited meanwhile. */
+  addFiles: (files: MP3FileInfo[]) => void;
   /** Swaps files for new versions, keyed by old file_id. The id may change. */
   replaceFiles: (updated: Map<string, MP3FileInfo>) => void;
   setFilter: (filter: string) => void;
@@ -40,6 +42,8 @@ export const useFileStore = create<FileStore>((set) => ({
   sortDir: 'asc',
 
   setFiles: (files) => set((s) => ({ files, selectedIds: keepVisible({ ...s, files }, s.selectedIds) })),
+
+  addFiles: (added) => set((s) => ({ files: [...s.files, ...added] })),
 
   replaceFiles: (updated) => {
     set((s) => {

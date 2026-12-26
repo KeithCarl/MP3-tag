@@ -110,7 +110,7 @@ Playing: `GET /audio/{file_id}` sends the file, or the byte range the browser as
 
 ID3 version enum: `id3v1.1`, `id3v2.3`, `id3v2.4`, `none`. Default is `id3v2.4`. `id3v1.1` is written alongside a v2.3 tag, never alone.
 
-Streaming scan: `POST /api/v1/files/scan-stream` returns SSE events (`{type: "file", ...}` and `{type: "done", ...}`). Files are read 8 at a time in threads, as music may be on a slow network drive; the frontend shows them as they arrive. Max depth 5, max files 5000 (configurable).
+Streaming scan: `POST /api/v1/files/scan-stream` returns SSE events (`{type: "file", ...}` and `{type: "done", ...}`). Files are read 8 at a time in threads, as music may be on a slow network drive; the frontend shows them as they arrive. It only ever appends them (`addFiles`), as songs already in the list can be edited while the rest is loading. Max depth 5, max files 5000 (configurable).
 
 ### Frontend (`frontend/src/`)
 

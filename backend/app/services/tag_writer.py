@@ -1,4 +1,4 @@
-from mutagen.id3 import COMM, ID3, ID3NoHeaderError, USLT
+from mutagen.id3 import COMM, ID3, ID3NoHeaderError, TDRC, USLT
 
 from app.models.file_info import TagData, ID3Version
 from app.models.responses import TagDiffField
@@ -25,6 +25,14 @@ def compute_diff(current: TagData, new: TagData) -> list[TagDiffField]:
     return diff
 
 
+def _check_year(diff: list[TagDiffField]) -> None:
+    """Refuse a year that ID3 can't store; it would remove the year instead."""
+    for change in diff:
+        year = change.new_value
+        if change.field == "year" and year and str(TDRC(text=year)) != year:
+            raise ValueError("Year must look like 2024 or 2024-05-31")
+
+
 def write_tags(
     path: str,
     tag_data: TagData,
@@ -44,6 +52,7 @@ def write_tags(
     # 1. Read current tags for diff
     current, _ = tag_reader.read_tags(path)
     diff = compute_diff(current, tag_data)
+    _check_year(diff)
 
     if dry_run:
         return diff
