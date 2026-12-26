@@ -15,6 +15,7 @@ import { ActionsPanel } from '../transform/ActionsPanel';
 import { FilenameTagsPanel } from '../transform/FilenameTagsPanel';
 import { TagPanel } from '../tags/TagPanel';
 import { RenamePanel } from '../rename/RenamePanel';
+import { LookupPanel } from '../lookup/LookupPanel';
 import { MBSearchPanel } from '../musicbrainz/MBSearchPanel';
 import type { FolderNode, MP3FileInfo } from '../../types/mp3File';
 import { ConfirmModal } from '../common/ConfirmModal';
@@ -153,6 +154,7 @@ export function AppShell() {
               {activePanel === 'rename' && <RenamePanel />}
               {activePanel === 'filename-tags' && <FilenameTagsPanel />}
               {activePanel === 'actions' && <ActionsPanel />}
+              {activePanel === 'lookup' && <LookupPanel key={[...selectedIds].join()} />}
               {/* The key resets the search, so a match is never applied to a newly selected file */}
               {activePanel === 'musicbrainz' && (
                 <fieldset disabled={saving}><MBSearchPanel key={[...selectedIds].join()} /></fieldset>
@@ -170,7 +172,7 @@ export function AppShell() {
       <ConfirmModal
         open={pendingAction !== null}
         title="Discard unsaved changes?"
-        description="You have tag changes that are not saved yet."
+        description="You have tag changes or found tags that are not saved yet."
         confirmLabel="Discard"
         danger
         onConfirm={() => answerGuard(true)}

@@ -88,3 +88,8 @@ class BackupInfo(BaseModel):
 class FolderTreeResponse(BaseModel):
     root: FolderNode  # the browsed folder itself, which may hold songs too
     nodes: list[FolderNode]
+
+
+class LookupResult(BaseModel):
+    value: str | None = None
+    note: str = ""  # why there is no value, or where it comes from

@@ -18,23 +18,15 @@ async def _mb_get(url: str, params: dict) -> dict:
         if wait > 0:
             await asyncio.sleep(wait)
 
-        async with httpx.AsyncClient() as client:
-            resp = await client.get(
-                url,
-                params=params,
-                headers={"User-Agent": settings.musicbrainz_user_agent},
-                timeout=10,
-            )
-            _last_request_time = time.monotonic()
-
-            if resp.status_code == 503:
-                await asyncio.sleep(2)
-                resp = await client.get(
-                    url,
-                    params=params,
-                    headers={"User-Agent": settings.musicbrainz_user_agent},
-                    timeout=10,
-                )
+        async with httpx.AsyncClient(timeout=10) as client:
+            headers = {"User-Agent": settings.musicbrainz_user_agent}
+            for pause in (*settings.musicbrainz_retry_seconds, None):
+                resp = await client.get(url, params=params, headers=headers)
+                _last_request_time = time.monotonic()
+                # 503 means too busy, or too many requests
+                if resp.status_code != 503 or pause is None:
+                    break
+                await asyncio.sleep(pause)
 
             resp.raise_for_status()
             return resp.json()

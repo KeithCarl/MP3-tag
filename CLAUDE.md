@@ -90,7 +90,7 @@ VITE_API_BASE_URL=http://localhost:8000 npm run dev
 - **`app/config.py`** — Pydantic settings from env vars (see `.env.example`)
 - **`app/dependencies.py`** — In-memory file registry: scan populates `{file_id → abs_path}`, all write ops look up paths here. `file_id` = first 16 hex chars of SHA-256 of the path.
 - **`app/utils/path_guard.py`** — Every path is resolved and checked to be under `ALLOWED_ROOT` before any filesystem operation. Never bypass this.
-- **`app/api/`** — One module per feature: `files`, `tags`, `covers`, `audio`, `transform`, `rename`, `musicbrainz`, `backup`
+- **`app/api/`** — One module per feature: `files`, `tags`, `covers`, `audio`, `transform`, `rename`, `musicbrainz`, `backup`, `lookup`
 - **`app/services/`** — Business logic: `tag_reader`, `tag_writer` (mutagen), `rename_service`, `musicbrainz_service`, `backup_service`, `cover_service` (embedded pictures), `cover_art_service` (online covers), `filename_parser` (tags from file names), `actions_service` (case, replace, trim, number)
 - **`app/models/`** — Pydantic models shared across layers: `file_info.py` (core domain), `requests.py`, `responses.py`
 
@@ -108,6 +108,8 @@ Browsing: `GET /files/tree` without a path opens `ALLOWED_ROOT`.
 
 Covers: `cover_id` in the file info is a fingerprint of the picture, `null` if there is none. Uploads are the raw JPEG/PNG body, max 10 MB, checked by content. Online covers are found through MusicBrainz and downloaded by release ID from coverartarchive.org, so the server needs internet access to both.
 
+Finding tags: `GET /lookup/{bpm|genre|lyrics}/{file_id}` only finds, never writes; the user checks the result and the frontend saves it. `bpm_service` listens to two minutes of the song with Essentia, in a separate process (`bpm_worker.py`) because the analysis blocks everything in its own; Essentia only exists for Linux x86_64, without it the answer is 501. `genre_service` takes the most voted MusicBrainz genres of the song, else album, else artist. `lyrics_service` uses LRCLIB (needs internet access to lrclib.net), one request at a time and honouring `Retry-After`. `song_match.py` decides whether a result is the same song.
+
 Playing: `GET /audio/{file_id}` sends the file, or the byte range the browser asks for.
 
 **ID3 version:** songs are always saved as v2.4, never as v2.3 (the owner's explicit choice; v2.3 also drops some frames). There is no version setting. The `ID3Version` enum only tells which version a file has now.
@@ -118,8 +120,8 @@ Streaming scan: `POST /api/v1/files/scan-stream` returns SSE events (`{type: "fi
 
 - **`store/fileStore.ts`** — Zustand store for the scanned files, filter, sorting and multi-selection. Only visible files can be selected, so files hidden by the filter are never edited. Filter and sort logic is in `store/visibleFiles.ts`
 - **`store/columnStore.ts`** — Shown columns and their widths, kept in `localStorage`. A column is a file property, a `TagData` field or a frame key; `columnText` in `visibleFiles.ts` gives its text. The filter also searches the shown columns
-- **`store/uiStore.ts`** — Zustand store for active panel (`rename | filename-tags | actions | musicbrainz | null`) and toasts
-- **`store/editStore.ts`** — Unsaved tag edits for the selection, by `TagData` field or frame key (`types/frames.ts`). Wrap anything that changes the selection in `guard()`, which asks before discarding edits
+- **`store/uiStore.ts`** — Zustand store for active panel (`rename | filename-tags | actions | musicbrainz | lookup | null`) and toasts
+- **`store/editStore.ts`** — Unsaved tag edits for the selection, by `TagData` field or frame key (`types/frames.ts`). Wrap anything that changes the selection in `guard()`, which asks before discarding edits or found tags (`hasFoundTags`)
 - **`store/playerStore.ts`** — Music player around one `<audio>` element that lives outside React. `replaceFiles` tells it when files were edited or renamed, so the playing song is reloaded at the same position
 - **`store/jobStore.ts`** — Queue of changes to files, so the user can go on in another folder. Jobs run one after the other, each 4 files at once, and update the list as files are done. Use `add` for anything that writes many files. Files in `pending` can't be changed (`useSelectionPending`), so two jobs never hold the same file. A failed job stays with a "Try again" button. The queue lives in the browser tab
 - **`store/refreshFiles.ts`** — Re-reads changed files after a write that is not a job; keeps the selection. Use it instead of a rescan
@@ -128,6 +130,7 @@ Streaming scan: `POST /api/v1/files/scan-stream` returns SSE events (`{type: "fi
 - **`components/tags/`** — `TagPanel` (always visible; edits one or many files, `<keep>` where they differ), `TagField`, `CoverArt`, `CoverSearch`, `DryRunDiff`, `FrameList` (native frames)
 - **`components/files/`** — `FolderTree` (ticked folders are the loaded ones; ticking adds a folder, clicking its name shows only that one), `FileFilter`, `FileTable` (draws only the rows on screen, see `useRowWindow`; all rows must have the same height), `ColumnHeader` (sort, resize), `ColumnMenu`, `FileRow`, `SelectionToolbar`, `ScanProgressBar`
 - **`components/transform/`** — `FilenameTagsPanel` and `ActionsPanel`, both built on `TransformPanel` (live preview + apply)
+- **`components/lookup/`** — `LookupPanel` ("Find tags"): searches BPM, genre and lyrics side by side, one song at a time each
 - **`components/player/`** — `PlayerBar`, shown at the bottom while a song is in the player
 - **`components/queue/`** — `SaveQueue`, at the bottom of the sidebar while there are jobs
 - **`components/rename/`** — Template and regex rename, preview table
@@ -145,7 +148,8 @@ API base URL is set via `VITE_API_BASE_URL` env var (falls back to `http://local
 |---|---|---|
 | `ALLOWED_ROOT` | `/music` | Filesystem jail for all file operations |
 | `CORS_ORIGINS` | `["http://localhost:5173"]` | Allowed CORS origins (JSON array) |
-| `MUSICBRAINZ_USER_AGENT` | `MP3TagEditor/1.0 (...)` | Required by MusicBrainz API ToS |
+| `MUSICBRAINZ_USER_AGENT` | `MP3TagEditor/1.0 (...)` | Name of the app, required by MusicBrainz and LRCLIB |
+| `MUSICBRAINZ_RETRY_SECONDS` | `[2, 4, 8]` | Pauses before trying again when MusicBrainz is busy |
 | `MAX_SCAN_DEPTH` | `5` | Max directory recursion depth |
 | `MAX_SCAN_FILES` | `5000` | Cap on scan results |
 
