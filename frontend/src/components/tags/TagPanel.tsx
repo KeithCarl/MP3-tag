@@ -2,19 +2,17 @@ import { useMemo, useState } from 'react';
 import { useFileStore } from '../../store/fileStore';
 import { useEditStore } from '../../store/editStore';
 import { useUIStore } from '../../store/uiStore';
-import { refreshFiles } from '../../store/refreshFiles';
+import { runJob, useJobStore } from '../../store/jobStore';
 import { tagsApi } from '../../api/tagsApi';
 import { backupApi } from '../../api/backupApi';
 import type { MP3FileInfo, TagData } from '../../types/mp3File';
 import type { TagDiffResult } from '../../types/musicbrainz';
 import { ConfirmModal } from '../common/ConfirmModal';
-import { LoadingSpinner } from '../common/LoadingSpinner';
+import { JobProgress } from '../common/JobProgress';
 import { CoverArt } from './CoverArt';
 import { DryRunDiff } from './DryRunDiff';
 import { ID3VersionSelector } from './ID3VersionSelector';
 import { TagField } from './TagField';
-
-const CHUNK_SIZE = 20;
 
 const FIELDS: { field: keyof TagData; label: string; half?: boolean; multiline?: boolean }[] = [
   { field: 'title', label: 'Title' },
@@ -57,7 +55,6 @@ function PanelContent({ files }: { files: MP3FileInfo[] }) {
   const { addToast } = useUIStore();
   const [versionPicked, setVersionPicked] = useState(false);
   const [preview, setPreview] = useState<{ edits: TagData; diffs: TagDiffResult[] } | null>(null);
-  const [progress, setProgress] = useState<number | null>(null);
   const [confirmRestore, setConfirmRestore] = useState(false);
 
   const fileIds = files.map((f) => f.file_id);
@@ -66,7 +63,7 @@ function PanelContent({ files }: { files: MP3FileInfo[] }) {
     [files],
   );
   const dirty = Object.keys(edits).length > 0;
-  const busy = progress !== null;
+  const busy = useJobStore((x) => x.job !== null);
   const withBackup = files.filter((f) => f.has_backup);
 
   const handlePreview = async () => {
@@ -77,35 +74,11 @@ function PanelContent({ files }: { files: MP3FileInfo[] }) {
     }
   };
 
-  /** Runs a job in small groups, so there is progress to show, then reloads those files. */
-  const runInChunks = async (ids: string[], job: (chunk: string[]) => Promise<string[]>, chunkSize = CHUNK_SIZE) => {
-    const errors: string[] = [];
-    setProgress(0);
-    try {
-      for (let i = 0; i < ids.length; i += chunkSize) {
-        const chunk = ids.slice(i, i + chunkSize);
-        try {
-          errors.push(...(await job(chunk)));
-        } catch (e) {
-          const message = e instanceof Error ? e.message : 'Unknown error';
-          errors.push(...chunk.map(() => message));
-        }
-        setProgress(Math.min(i + chunkSize, ids.length) / ids.length);
-      }
-      await refreshFiles(ids);
-    } catch (e) {
-      addToast(`Could not reload the files: ${e instanceof Error ? e.message : 'unknown error'}`, 'error');
-    } finally {
-      setProgress(null);
-    }
-    return errors;
-  };
-
   const handleSave = async () => {
     const saved = edits;
-    const errors = await runInChunks(fileIds, async (chunk) => {
-      const results = await tagsApi.batchWrite({ file_ids: chunk, tags: saved, version, backup });
-      return results.filter((r) => !r.success).map((r) => `${r.filename}: ${r.error}`);
+    const errors = await runJob(fileIds, async (id) => {
+      const [result] = await tagsApi.batchWrite({ file_ids: [id], tags: saved, version, backup });
+      if (!result.success) throw new Error(`${result.filename}: ${result.error}`);
     });
     if (errors.length > 0) {
       // Keep the edits, so saving can be tried again
@@ -118,10 +91,8 @@ function PanelContent({ files }: { files: MP3FileInfo[] }) {
   };
 
   const handleCover = async (change: (fileId: string) => Promise<void>) => {
-    const errors = await runInChunks(fileIds, async ([id]) => {
-      await change(id);
-      return [];
-    }, 1);
+    // One at a time, so a cover found online is downloaded only once
+    const errors = await runJob(fileIds, change, 1);
     const ok = `Cover changed in ${count(fileIds.length - errors.length)}`;
     if (errors.length > 0) addToast(`${ok}, ${errors.length} failed. ${errors[0]}`, 'error');
     else addToast(`${ok}!`, 'success');
@@ -129,9 +100,8 @@ function PanelContent({ files }: { files: MP3FileInfo[] }) {
 
   const handleRestore = async () => {
     setConfirmRestore(false);
-    const errors = await runInChunks(withBackup.map((f) => f.file_id), async (chunk) => {
-      const results = await Promise.allSettled(chunk.map((id) => backupApi.restore(id)));
-      return results.flatMap((r) => (r.status === 'rejected' ? [String(r.reason?.message ?? r.reason)] : []));
+    const errors = await runJob(withBackup.map((f) => f.file_id), async (id) => {
+      await backupApi.restore(id);
     });
     const ok = `Restored ${count(withBackup.length - errors.length)}`;
     if (errors.length > 0) addToast(`${ok}, ${errors.length} failed. ${errors[0]}`, 'error');
@@ -188,7 +158,7 @@ function PanelContent({ files }: { files: MP3FileInfo[] }) {
       </fieldset>
 
       <div className="px-3 py-2 border-t border-gray-700 flex items-center justify-end gap-2">
-        {busy && <><LoadingSpinner size="sm" /><span className="text-xs text-gray-400 mr-auto">{Math.round(progress * 100)}%</span></>}
+        <JobProgress />
         {dirty && !busy && <button onClick={clearEdits} className="mr-auto text-xs text-gray-400 underline hover:text-gray-200">Undo all</button>}
         <button onClick={handlePreview} disabled={!dirty || busy} className="px-3 py-1.5 bg-gray-600 hover:bg-gray-500 text-gray-200 rounded text-sm disabled:opacity-50">
           Preview

@@ -14,13 +14,13 @@ router = APIRouter()
 def _run(request: TransformRequest, write: bool) -> list[TagWriteResult]:
     try:
         transform = actions_service.build_transform(
-            request.action, len(request.file_ids)
+            request.action, request.total_files or len(request.file_ids)
         )
     except ValueError as e:
         raise HTTPException(422, str(e))
 
     results = []
-    for index, file_id in enumerate(request.file_ids):
+    for index, file_id in enumerate(request.file_ids, request.offset):
         filename = ""
         try:
             path = get_registered_path(file_id)

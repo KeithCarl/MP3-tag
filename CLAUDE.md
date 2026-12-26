@@ -100,7 +100,7 @@ Tag fields: `app/services/tag_frames.py` maps every `TagData` field to its ID3 f
 
 **Never lose a file:** a `.bak` is created once and never overwritten, so it always holds the original. Renaming refuses to overwrite any file, and moves the `.bak` along. A rename changes the `file_id`; the API returns `new_file_id`.
 
-Transforms: `/transform/preview` and `/transform/apply` work out different tags per file. To add a quick action, add a model in `models/transform.py`, handle it in `actions_service.build_transform`, and add a tab in `ActionsPanel.tsx`. Files keep their ID3 version, and unchanged files are not written.
+Transforms: `/transform/preview` and `/transform/apply` work out different tags per file. To add a quick action, add a model in `models/transform.py`, handle it in `actions_service.build_transform`, and add a tab in `ActionsPanel.tsx`. Files keep their ID3 version, and unchanged files are not written. The frontend applies one file per request, with `offset` and `total_files` for numbering.
 
 Browsing: `GET /files/tree` without a path opens `ALLOWED_ROOT`.
 
@@ -118,7 +118,8 @@ Streaming scan: `POST /api/v1/files/scan-stream` returns SSE events (`{type: "fi
 - **`store/uiStore.ts`** — Zustand store for active panel (`rename | filename-tags | actions | musicbrainz | null`) and toasts
 - **`store/editStore.ts`** — Unsaved tag edits for the selection. Wrap anything that changes the selection in `guard()`, which asks before discarding edits
 - **`store/playerStore.ts`** — Music player around one `<audio>` element that lives outside React. `replaceFiles` tells it when files were edited or renamed, so the playing song is reloaded at the same position
-- **`store/refreshFiles.ts`** — Re-reads changed files after a write; keeps the selection. Use it instead of a rescan
+- **`store/jobStore.ts`** — `runJob` changes files one by one (4 at once), with progress, and updates the list as each is done. Use it for anything that writes many files. While it runs, `guard()` refuses to change the selection
+- **`store/refreshFiles.ts`** — Re-reads changed files after a write that is not a job; keeps the selection. Use it instead of a rescan
 - **`api/`** — One module per backend route group. `filesApi.ts` contains both the axios-based methods and the `scanStream` SSE reader (uses raw `fetch` for streaming)
 - **`components/layout/AppShell.tsx`** — Top-level layout: sidebar (folder browse + tree + scan progress), main area (rename/MusicBrainz panel via `activePanel` + filter + file table + selection toolbar), tag panel on the right
 - **`components/tags/`** — `TagPanel` (always visible; edits one or many files, `<keep>` where they differ), `TagField`, `CoverArt`, `CoverSearch`, `DryRunDiff`, `ID3VersionSelector`

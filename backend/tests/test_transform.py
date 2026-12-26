@@ -1,5 +1,6 @@
 """Tests for tags from filenames and quick actions."""
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -186,3 +187,25 @@ def test_unknown_file_does_not_stop_the_rest(songs):
         json={"file_ids": ids, "action": {"type": "number"}},
     )
     assert [r["success"] for r in resp.json()] == [False, True]
+
+
+def test_numbering_one_file_at_a_time(songs):
+    action = {"type": "number", "pad": True, "total": True}
+    for i, path in enumerate(songs):
+        run("apply", [path], action, offset=i, total_files=3)
+    assert [read_tags(p)[0].track_number for p in songs] == ["01/03", "02/03", "03/03"]
+
+
+def test_saving_many_files_at_once(tmp_path):
+    client = TestClient(app)
+    paths = [create_minimal_mp3(tmp_path / f"{i}.mp3") for i in range(30)]
+    originals = [p.read_bytes() for p in paths]
+
+    def save(i):
+        body = {"file_ids": [register_file(str(paths[i]))], "tags": {"title": f"T{i}"}}
+        return client.post("/api/v1/tags/batch", json=body).json()[0]["success"]
+
+    with ThreadPoolExecutor(8) as pool:
+        assert all(pool.map(save, range(30)))
+    assert [read_tags(str(p))[0].title for p in paths] == [f"T{i}" for i in range(30)]
+    assert [Path(f"{p}.bak").read_bytes() for p in paths] == originals

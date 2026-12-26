@@ -3,6 +3,7 @@ import { filesApi, scanStream } from '../../api/filesApi';
 import { useFileStore } from '../../store/fileStore';
 import { useUIStore } from '../../store/uiStore';
 import { useEditStore } from '../../store/editStore';
+import { useJobStore } from '../../store/jobStore';
 import { FolderPathInput } from '../files/FolderPathInput';
 import { FolderTree } from '../files/FolderTree';
 import { FileTable } from '../files/FileTable';
@@ -22,6 +23,7 @@ export function AppShell() {
   const { setFiles, addFiles, selectedIds } = useFileStore();
   const { guard, pendingAction, answerGuard } = useEditStore();
   const { activePanel, addToast } = useUIStore();
+  const saving = useJobStore((s) => s.job !== null);
   const [tree, setTree] = useState<{ root: FolderNode; nodes: FolderNode[] } | null>(null);
   const [treeLoading, setTreeLoading] = useState(false);
   const [scanLoading, setScanLoading] = useState(false);
@@ -146,11 +148,13 @@ export function AppShell() {
         <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
           {activePanel && selectedIds.size > 0 && (
             <div className="p-3 border-b border-gray-700 overflow-y-auto max-h-[60vh]">
-              {activePanel === 'rename' && <RenamePanel />}
+              {activePanel === 'rename' && <fieldset disabled={saving}><RenamePanel /></fieldset>}
               {activePanel === 'filename-tags' && <FilenameTagsPanel />}
               {activePanel === 'actions' && <ActionsPanel />}
               {/* The key resets the search, so a match is never applied to a newly selected file */}
-              {activePanel === 'musicbrainz' && <MBSearchPanel key={[...selectedIds].join()} />}
+              {activePanel === 'musicbrainz' && (
+                <fieldset disabled={saving}><MBSearchPanel key={[...selectedIds].join()} /></fieldset>
+              )}
             </div>
           )}
           <div className="flex-1 overflow-hidden flex flex-col">

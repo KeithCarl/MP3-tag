@@ -100,7 +100,7 @@ async def scan_files(request: ScanRequest):
 
 
 @router.get("/{file_id}/tags", response_model=MP3FileInfo)
-async def get_file_tags(file_id: str):
+def get_file_tags(file_id: str):
     """Get tags for a file by its file_id (must be in registry from a prior scan)."""
     registry = get_registry()
     if file_id not in registry:

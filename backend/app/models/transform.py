@@ -50,3 +50,6 @@ class TransformRequest(BaseModel):
     file_ids: list[str]  # in the order shown, which NumberAction follows
     action: Action
     backup: bool = True
+    # Set these when sending only some of the files, so that numbering is still right
+    offset: int = Field(default=0, ge=0)
+    total_files: int | None = Field(default=None, ge=1)
