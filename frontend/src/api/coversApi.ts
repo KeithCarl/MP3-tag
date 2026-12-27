@@ -29,4 +29,8 @@ export const coversApi = {
 
   saveFromRelease: (fileId: string, releaseId: string, backup: boolean): Promise<void> =>
     apiClient.post(`/covers/${fileId}/from-release`, { release_id: releaseId, backup }),
+
+  /** Saves a cover that lookupApi found. */
+  saveFromAddress: (fileId: string, url: string, backup: boolean): Promise<void> =>
+    apiClient.post(`/covers/${fileId}/from-address`, { url, backup }),
 };

@@ -3,7 +3,7 @@ from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 
 from app.dependencies import get_registered_path
-from app.models.requests import CoverFromReleaseRequest
+from app.models.requests import CoverFromAddressRequest, CoverFromReleaseRequest
 from app.models.responses import CoverCandidate
 from app.services import cover_art_service, cover_service
 from app.services.cover_service import MAX_COVER_BYTES, InvalidCoverError
@@ -70,18 +70,27 @@ def delete_cover(file_id: str, backup: bool = True):
         raise HTTPException(500, f"Failed to remove cover: {e}")
 
 
-@router.post("/{file_id}/from-release", status_code=204)
-async def cover_from_release(file_id: str, request: CoverFromReleaseRequest):
-    """Download the front cover of a MusicBrainz release and save it to the file."""
+async def _download_and_save(file_id: str, url: str, backup: bool) -> None:
     path = get_registered_path(file_id)
     try:
-        data = await cover_art_service.download_cover(str(request.release_id))
+        data = await cover_art_service.download_picture(url)
     except InvalidCoverError as e:
         raise HTTPException(415, str(e))
     except httpx.HTTPError as e:
-        raise HTTPException(
-            502, f"Could not download the cover: {e or type(e).__name__}"
-        )
+        raise HTTPException(502, f"Could not download the cover: {e or type(e).__name__}")
     if data is None:
         raise HTTPException(404, "No cover found for this album")
-    await _save(path, data, request.backup)
+    await _save(path, data, backup)
+
+
+@router.post("/{file_id}/from-release", status_code=204)
+async def cover_from_release(file_id: str, request: CoverFromReleaseRequest):
+    """Download the front cover of a MusicBrainz release and save it to the file."""
+    url = cover_art_service.release_cover_url(str(request.release_id))
+    await _download_and_save(file_id, url, request.backup)
+
+
+@router.post("/{file_id}/from-address", status_code=204)
+async def cover_from_address(file_id: str, request: CoverFromAddressRequest):
+    """Download a cover found by /lookup/cover and save it to the file."""
+    await _download_and_save(file_id, request.url, request.backup)

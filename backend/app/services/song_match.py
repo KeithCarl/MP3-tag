@@ -39,3 +39,17 @@ def same_title(a: str, b: str) -> bool:
 
 def same_artist(a: str, b: str) -> bool:
     return same(a, b) or same(plain_artist(a), plain_artist(b))
+
+
+_DISC = re.compile(r"[\s,-]*[(\[]?\b(?:disc|disk|cd)\s*\d+\b[)\]]?\s*$", re.IGNORECASE)
+
+
+def plain_album(album: str) -> str:
+    """Album without version and disc number, such as "(Deluxe Edition)" and "[CD 2]"."""
+    return plain_title(_DISC.sub("", album).strip() or album)
+
+
+def same_album(a: str, b: str) -> bool:
+    """Also if one of them leaves out the subtitle: "ABBA Gold" and "ABBA Gold: Greatest Hits"."""
+    a, b = plain_album(a), plain_album(b)
+    return same(a, b) or same(a.split(":")[0], b) or same(a, b.split(":")[0])

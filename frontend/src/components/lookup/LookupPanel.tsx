@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import { coversApi } from '../../api/coversApi';
 import { lookupApi } from '../../api/lookupApi';
 import type { LookupKind, LookupResult } from '../../api/lookupApi';
 import { tagsApi } from '../../api/tagsApi';
@@ -10,10 +11,13 @@ import { useUIStore } from '../../store/uiStore';
 import type { Edits } from '../../types/frames';
 import type { MP3FileInfo } from '../../types/mp3File';
 
-const KINDS: { kind: LookupKind; label: string; tag: string; source: string }[] = [
+/** `tag` is where the value is saved; the cover is not a text and is saved on its own. */
+const KINDS: { kind: LookupKind; label: string; tag?: string; source: string }[] = [
   { kind: 'bpm', label: 'BPM', tag: 'TBPM', source: 'your server listens to the song' },
   { kind: 'genre', label: 'Genre', tag: 'genre', source: 'from MusicBrainz or Apple' },
+  { kind: 'year', label: 'Year', tag: 'year', source: 'when the song first came out, from MusicBrainz or Apple' },
   { kind: 'lyrics', label: 'Lyrics', tag: 'lyrics', source: 'from LRCLIB' },
+  { kind: 'cover', label: 'Cover', source: 'of the album, from Cover Art Archive or Apple' },
 ];
 
 /** After this many failures in a row, the website or the library is not working. */
@@ -24,15 +28,19 @@ interface Found extends LookupResult {
 }
 
 function currentValue(file: MP3FileInfo, kind: LookupKind): string {
-  if (kind !== 'bpm') return file.tags[kind] ?? '';
-  const bpm = file.frames.TBPM?.text ?? '';
+  if (kind === 'cover') return file.cover_id ?? '';
+  const value = (kind === 'bpm' ? file.frames.TBPM?.text : file.tags[kind]) ?? '';
   // Some programs write 0 for "unknown"
-  return Number(bpm) === 0 ? '' : bpm;
+  return Number(value) === 0 ? '' : value;
 }
+
+/** A full date, such as 1974-03-04, already says the year. */
+const isSame = (kind: LookupKind, current: string, value: string) =>
+  current === value || (kind === 'year' && current.startsWith(`${value}-`));
 
 const rowKey = (fileId: string, kind: LookupKind) => `${fileId}:${kind}`;
 
-/** Finds BPM, genre and lyrics for the selected songs. The user checks them before they are saved. */
+/** Finds BPM, genre, year, lyrics and cover for the selected songs. The user checks them before they are saved. */
 export function LookupPanel() {
   const selectedIds = useFileStore((s) => s.selectedIds);
   const visible = useVisibleFiles();
@@ -41,7 +49,7 @@ export function LookupPanel() {
   const addJob = useJobStore((s) => s.add);
   const saving = useSelectionPending();
 
-  const [kinds, setKinds] = useState<LookupKind[]>(['bpm', 'genre', 'lyrics']);
+  const [kinds, setKinds] = useState<LookupKind[]>(KINDS.map((k) => k.kind));
   const [replace, setReplace] = useState(false);
   const [found, setFound] = useState<Map<string, Found>>(new Map());
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -82,7 +90,7 @@ export function LookupPanel() {
     const { signal } = controller;
     setProgress({ done: 0, total });
 
-    // The three sources don't wait for each other, but each gets one song at a time
+    // The searches don't wait for each other, but each gets one song at a time
     const search = async ({ kind, label, files: songs }: (typeof plan)[number]) => {
       let failures = 0;
       for (const [i, file] of songs.entries()) {
@@ -90,7 +98,7 @@ export function LookupPanel() {
         try {
           const answer = await lookupApi.find(kind, file.file_id, i === 0, signal);
           failures = 0;
-          result = { ...answer, use: answer.value !== null && answer.value !== currentValue(file, kind) };
+          result = { ...answer, use: answer.value !== null && !isSame(kind, currentValue(file, kind), answer.value) };
         } catch (e) {
           result = { value: null, note: e instanceof Error ? e.message : 'Failed', retry: true, use: false };
           failures += 1;
@@ -143,17 +151,24 @@ export function LookupPanel() {
     });
 
   const handleSave = () => {
-    const changes = new Map<string, Edits>();
+    const changes = new Map<string, { tags: Edits; cover?: string }>();
     for (const { file, tag, result } of chosen) {
-      changes.set(file.file_id, { ...changes.get(file.file_id), [tag]: result.value! });
+      const change = changes.get(file.file_id) ?? { tags: {} };
+      if (tag) change.tags[tag] = result.value!;
+      else change.cover = result.value!;
+      changes.set(file.file_id, change);
     }
     addJob({
       label: 'Save found tags',
       files: files.filter((f) => changes.has(f.file_id)),
       summary: (n) => `Saved found tags in ${n} file${n !== 1 ? 's' : ''}`,
       work: async (id) => {
-        const [result] = await tagsApi.batchWrite({ file_ids: [id], tags: changes.get(id)!, backup });
-        if (!result.success) throw new Error(`${result.filename}: ${result.error}`);
+        const { tags, cover } = changes.get(id)!;
+        if (Object.keys(tags).length > 0) {
+          const [result] = await tagsApi.batchWrite({ file_ids: [id], tags, backup });
+          if (!result.success) throw new Error(`${result.filename}: ${result.error}`);
+        }
+        if (cover) await coversApi.saveFromAddress(id, cover, backup);
       },
     });
     setPanel(null);
@@ -234,9 +249,17 @@ export function LookupPanel() {
                     </td>
                     <td className="px-2 py-1 max-w-56 truncate" title={file.filename}>{file.filename}</td>
                     <td className="px-2 py-1">{label}</td>
-                    <td className="px-2 py-1 max-w-40 truncate text-gray-400">{currentValue(file, kind) || '—'}</td>
+                    <td className="px-2 py-1 max-w-40 truncate text-gray-400">
+                      {kind === 'cover' && file.cover_id ? <Picture src={coversApi.url(file)} alt="Cover now" /> : currentValue(file, kind) || '—'}
+                    </td>
                     <td className="px-2 py-1">
-                      {result.value !== null && (kind === 'lyrics' ? <Lyrics text={result.value} /> : result.value)}
+                      {result.value !== null && kind === 'lyrics' && <Lyrics text={result.value} />}
+                      {result.value !== null && kind === 'cover' && (
+                        <a href={result.value} target="_blank" rel="noreferrer" title="Open the large picture">
+                          <Picture src={result.thumbnail_url ?? result.value} alt="Found cover" />
+                        </a>
+                      )}
+                      {kind !== 'lyrics' && kind !== 'cover' && result.value}
                       {result.note && (
                         <span className={result.retry ? 'text-amber-400' : 'text-gray-400'}>
                           {result.value !== null ? ` (${result.note})` : result.note}
@@ -273,6 +296,10 @@ export function LookupPanel() {
       )}
     </section>
   );
+}
+
+function Picture({ src, alt }: { src: string; alt: string }) {
+  return <img src={src} alt={alt} loading="lazy" className="inline-block h-16 w-16 object-contain bg-gray-900 rounded" />;
 }
 
 /** First line; a click shows all of it. */
