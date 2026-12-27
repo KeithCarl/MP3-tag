@@ -644,6 +644,16 @@ def test_bpm_answers(client, song, monkeypatch, tmp_path, output, status, body):
     assert (resp.status_code, resp.json()) == (status, body)
 
 
+@pytest.mark.parametrize("seconds,value,note", [
+    (15 * 60, "120", ""), (15 * 60 + 1, None, "Skipped, longer than 15 minutes"),
+])
+def test_long_songs_have_no_bpm(client, song, monkeypatch, tmp_path, seconds, value, note):
+    fake_worker(monkeypatch, tmp_path, "print('{\"bpm\": 120}')")
+    monkeypatch.setattr(lookup, "MP3", lambda path: SimpleNamespace(info=SimpleNamespace(length=seconds)))
+    body = client.get(f"/api/v1/lookup/bpm/{song}").json()
+    assert (body["value"], body["note"], body["retry"]) == (value, note, False)
+
+
 def test_crash_and_endless_analysis_do_no_harm(client, song, monkeypatch, tmp_path):
     fake_worker(monkeypatch, tmp_path, "import os; os.abort()")
     assert client.get(f"/api/v1/lookup/bpm/{song}").status_code == 422

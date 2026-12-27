@@ -10,6 +10,8 @@ _WORKER = Path(__file__).with_name("bpm_worker.py")
 _TIMEOUT_SECONDS = 120
 # Two minutes from the middle are enough, and skip a slow start or end
 _LISTEN_SECONDS = 120
+# Longer files are mixes, concerts or audiobooks, without one BPM
+_MAX_MINUTES = 15
 
 # One song at a time leaves the rest of the server for playing and saving
 _lock = asyncio.Lock()
@@ -21,6 +23,8 @@ class BpmUnavailableError(Exception):
 
 async def find_bpm(path: str, duration: float) -> LookupResult:
     """Raises BpmUnavailableError, or ValueError if the song can't be played."""
+    if duration > _MAX_MINUTES * 60:
+        return LookupResult(note=f"Skipped, longer than {_MAX_MINUTES} minutes")
     start = max(0.0, (duration - _LISTEN_SECONDS) / 2)
     async with _lock:
         process = await asyncio.create_subprocess_exec(
