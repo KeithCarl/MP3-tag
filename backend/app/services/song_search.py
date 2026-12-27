@@ -1,4 +1,4 @@
-"""Shared by the searches for genre, year and cover: MusicBrainz first, others as backup."""
+"""Shared by the searches for genre, year, album artist and cover: MusicBrainz first, others as backup."""
 import asyncio
 import time
 from collections.abc import Awaitable, Callable
@@ -7,7 +7,7 @@ import httpx
 
 from app.models.file_info import TagData
 from app.models.responses import LookupResult
-from app.services import apple_service, musicbrainz_service
+from app.services import apple_service, deezer_service, musicbrainz_service
 from app.services.song_match import plain_artist, plain_title, same_artist, same_title
 
 RECORDING_URL = "https://musicbrainz.org/ws/2/recording"
@@ -15,7 +15,7 @@ PAGE_SIZE = 50
 # How long to keep trying for one answer, and how long to leave a busy MusicBrainz alone
 _PATIENCE_SECONDS = 30
 _REST_SECONDS = 120
-# Genre and year use the same search, and one may be some songs ahead of the other
+# Genre, year and album artist use the same search, and one may be some songs ahead of the other
 _MAX_REMEMBERED = 30
 
 _rest_until = float("-inf")
@@ -33,6 +33,7 @@ def start_new_search() -> None:
     _rest_until = float("-inf")
     _recordings.clear()
     apple_service.forget()
+    deezer_service.forget()
 
 
 async def ask_musicbrainz(url: str, params: dict) -> dict:
