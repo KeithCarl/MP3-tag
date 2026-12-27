@@ -32,7 +32,6 @@ def get_folder_tree(
 @router.post("/scan-stream")
 async def scan_files_stream(request: ScanRequest):
     """Stream scan progress as Server-Sent Events. Each event is a JSON line."""
-    max_files = request.limit or settings.max_scan_files
     # Report a folder that can't be opened, instead of an empty list
     for path in request.paths:
         validate_path(path)
@@ -54,10 +53,9 @@ async def scan_files_stream(request: ScanRequest):
             chunk = await asyncio.to_thread(lambda: list(islice(paths, READ_AT_ONCE)))
             if not chunk:
                 break
-            left = max_files - scanned
-            if len(chunk) > left:
+            if request.limit is not None and len(chunk) > request.limit - scanned:
                 capped = True
-                chunk = chunk[:left]
+                chunk = chunk[:request.limit - scanned]
             for info in await asyncio.gather(*(read(p) for p in chunk)):
                 if info is None:
                     skipped += 1
@@ -85,11 +83,10 @@ async def scan_files_stream(request: ScanRequest):
 @router.post("/scan", response_model=FileInfoResponse)
 async def scan_files(request: ScanRequest):
     """Scan folder paths for MP3 files and populate the file registry."""
-    max_files = request.limit or settings.max_scan_files
     files, capped = scanner.scan_folders(
         request.paths,
         max_depth=settings.max_scan_depth,
-        max_files=max_files,
+        max_files=request.limit,
     )
     return FileInfoResponse(
         files=files,

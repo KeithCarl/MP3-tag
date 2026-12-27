@@ -114,7 +114,7 @@ Playing: `GET /audio/{file_id}` sends the file, or the byte range the browser as
 
 **ID3 version:** songs are always saved as v2.4, never as v2.3 (the owner's explicit choice; v2.3 also drops some frames). There is no version setting. The `ID3Version` enum only tells which version a file has now.
 
-Streaming scan: `POST /api/v1/files/scan-stream` returns SSE events (`{type: "file", ...}` and `{type: "done", ...}`). Files are read 8 at a time in threads, as music may be on a slow network drive; the frontend shows them as they arrive. It only ever appends them (`addFiles`), as songs already in the list can be edited while the rest is loading. Songs changed since loading began (`changed`) are never shown in the older version the scan may have read. Max depth 5, max files 5000 (configurable).
+Streaming scan: `POST /api/v1/files/scan-stream` returns SSE events (`{type: "file", ...}` and `{type: "done", ...}`). Files are read 8 at a time in threads, as music may be on a slow network drive; the frontend shows them as they arrive. It only ever appends them (`addFiles`), as songs already in the list can be edited while the rest is loading. Songs changed since loading began (`changed`) are never shown in the older version the scan may have read. Max depth 5 (configurable). There is no limit on the number of files; the list is made for 50,000 and more, so keep work per file small and don't sort or copy the list more often than needed (`getVisibleFiles` remembers its last result, and loading shows songs less often as the list grows).
 
 ### Frontend (`frontend/src/`)
 
@@ -150,7 +150,6 @@ API base URL is set via `VITE_API_BASE_URL` env var (falls back to `http://local
 | `CORS_ORIGINS` | `["http://localhost:5173"]` | Allowed CORS origins (JSON array) |
 | `MUSICBRAINZ_USER_AGENT` | `MP3TagEditor/1.0 (...)` | Name of the app, required by MusicBrainz and LRCLIB, also sent to Apple |
 | `MAX_SCAN_DEPTH` | `5` | Max directory recursion depth |
-| `MAX_SCAN_FILES` | `5000` | Cap on scan results |
 
 ### Frontend
 

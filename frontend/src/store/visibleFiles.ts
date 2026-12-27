@@ -26,11 +26,28 @@ export function columnText(file: MP3FileInfo, id: ColumnId): string {
   return file.frames[id]?.text ?? '';
 }
 
-/** The files as shown on screen: filtered, then sorted. The filter also searches the shown columns. */
+let last: { key: unknown[]; result: MP3FileInfo[] } | null = null;
+
+/**
+ * The files as shown on screen: filtered, then sorted. The filter also searches the shown columns.
+ * Several components need this list, and sorting a large library is slow, so the last one is kept.
+ */
 export function getVisibleFiles(
   files: MP3FileInfo[],
   { filter, sortField, sortDir }: ViewOptions,
   shown: ColumnId[] = useColumnStore.getState().shown,
+): MP3FileInfo[] {
+  const key = [files, filter, sortField, sortDir, shown];
+  if (!last || key.some((part, i) => part !== last!.key[i])) {
+    last = { key, result: filterAndSort(files, { filter, sortField, sortDir }, shown) };
+  }
+  return last.result;
+}
+
+function filterAndSort(
+  files: MP3FileInfo[],
+  { filter, sortField, sortDir }: ViewOptions,
+  shown: ColumnId[],
 ): MP3FileInfo[] {
   const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
   const searched = [...new Set([...ALWAYS_SEARCHED, ...shown.filter((id) => id !== 'duration_seconds' && id !== 'id3_version')])];

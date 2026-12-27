@@ -1,9 +1,8 @@
 interface ScanProgressBarProps {
   scanned: number;
-  capped?: boolean;
 }
 
-export function ScanProgressBar({ scanned, capped }: ScanProgressBarProps) {
+export function ScanProgressBar({ scanned }: ScanProgressBarProps) {
   return (
     <div className="flex flex-col gap-1.5">
       {/* Animated indeterminate bar */}
@@ -12,9 +11,7 @@ export function ScanProgressBar({ scanned, capped }: ScanProgressBarProps) {
           style={{ width: '40%', animation: 'scan 1.4s ease-in-out infinite' }} />
       </div>
       <p className="text-xs text-gray-400 text-center">
-        {capped
-          ? `Capped at ${scanned.toLocaleString()} files`
-          : `Scanning… ${scanned.toLocaleString()} file${scanned !== 1 ? 's' : ''} found`}
+        {`Scanning… ${scanned.toLocaleString()} file${scanned !== 1 ? 's' : ''} found`}
       </p>
       <style>{`
         @keyframes scan {

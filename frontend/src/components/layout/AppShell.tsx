@@ -63,11 +63,16 @@ export function AppShell() {
     // Songs that are read but not shown yet. Only these are added to the list, as
     // the songs already in it may have been edited or renamed meanwhile.
     let waiting: MP3FileInfo[] = [];
-    let lastShown = 0;
+    let showNextAt = 0;
     const showWaiting = () => {
+      const start = Date.now();
+      showNextAt = Infinity;
       addFiles(waiting);
       waiting = [];
-      lastShown = Date.now();
+      // Sorting and drawing a long list takes time; leave most of it to the user
+      setTimeout(() => {
+        showNextAt = Date.now() + Math.max(300, 5 * (Date.now() - start));
+      });
     };
 
     try {
@@ -79,16 +84,10 @@ export function AppShell() {
             waiting.push(event.file);
             setScanCount(event.scanned);
             // Show songs as they come in, but not so often that big scans get slow
-            if (Date.now() - lastShown > 300) showWaiting();
+            if (Date.now() > showNextAt) showWaiting();
           } else if (event.type === 'done') {
             if (event.skipped > 0) {
               addToast(`${event.skipped} file${event.skipped !== 1 ? 's' : ''} could not be read`, 'error');
-            }
-            if (event.capped) {
-              addToast(
-                `Capped at ${event.total.toLocaleString()} files. Select fewer folders to see more.`,
-                'info',
-              );
             }
           }
         },

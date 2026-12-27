@@ -9,10 +9,11 @@ class Settings(BaseSettings):
     musicbrainz_rate_limit_seconds: float = 1.1
     default_backup_suffix: str = ".bak"
     max_scan_depth: int = 5
-    max_scan_files: int = 5000
 
     class Config:
         env_file = ".env"
+        # The server's .env can still have settings that no longer exist
+        extra = "ignore"
 
 
 settings = Settings()
