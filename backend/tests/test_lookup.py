@@ -249,7 +249,7 @@ def test_song_can_be_tried_again_later(client, song):
     route.respond(403)
     for first in (True, False):
         resp = ask(client, song, first)
-        assert (resp.status_code, resp.json()["detail"]) == (502, "MusicBrainz and Apple don't answer. Try again later.")
+        assert (resp.status_code, resp.json()["detail"]) == (502, "The music websites don't answer. Try again later.")
 
 
 @respx.mock
@@ -317,6 +317,8 @@ def test_year_and_genre_share_their_searches(client, song):
 # --- Cover ---
 
 RELEASE = "https://musicbrainz.org/ws/2/release"
+DEEZER = "https://api.deezer.com/search"
+DZ = "https://cdn-images.dzcdn.net/images/cover/abc123"
 GROUP = "11111111-2222-3333-4444-555555555555"
 OTHER = "99999999-2222-3333-4444-555555555555"
 ART = "https://is1-ssl.mzstatic.com/image/thumb/Music/v4/a.b/x.rgb.jpg"
@@ -328,6 +330,15 @@ def front(group):
 
 def release(group, title="Waterloo", artist="ABBA"):
     return {"title": title, "artist-credit": [{"name": artist}], "release-group": {"id": group}}
+
+
+def deezer(title="Waterloo", artist="ABBA"):
+    return {"title": title, "artist": {"name": artist}, "cover_xl": f"{DZ}/1000x1000-000000-80-0-0.jpg", "cover_medium": f"{DZ}/250x250-000000-80-0-0.jpg"}
+
+
+def no_deezer(**answer):
+    respx.get(DEEZER).respond(json=answer or {"data": []})
+    return respx.get(f"{DEEZER}/album").respond(json=answer or {"data": []})
 
 
 def cover(client, song, first=True):
@@ -348,6 +359,7 @@ def test_cover_of_the_album(client, song):
 
 @respx.mock
 def test_cover_from_apple(client, song):
+    no_deezer()
     respx.get(RELEASE).respond(json={"releases": [release(GROUP)]})
     respx.head(front(GROUP) + "-250").respond(404)
     albums = [{"collectionName": n, "artistName": a, "artworkUrl100": f"{ART}/100x100bb.jpg"} for n, a in (("Arrival", "ABBA"), ("Waterloo", "Other"), ("Waterloo (Deluxe Edition)", "ABBA"))]
@@ -360,7 +372,47 @@ def test_cover_from_apple(client, song):
 
 
 @respx.mock
+def test_cover_from_deezer(client, song):
+    respx.get(RELEASE).respond(503)
+    route = respx.get(f"{DEEZER}/album").respond(json={"data": [deezer(artist="ABBA Tribute"), deezer("Arrival"), deezer("Waterloo (Remastered)")]})
+    apple_route = respx.get(APPLE)
+    assert cover(client, song).json() == {
+        "value": f"{DZ}/1000x1000-000000-80-0-0.jpg", "thumbnail_url": f"{DZ}/250x250-000000-80-0-0.jpg",
+        "note": "From Deezer", "retry": False,
+    }
+    # Too many requests comes with status 200; the second attempt works
+    route.side_effect = [httpx.Response(200, json={"error": {"code": 4, "message": "Quota"}}), httpx.Response(200, json={"data": [deezer()]})]
+    assert cover(client, song).json()["note"] == "From Deezer"
+    assert not apple_route.called
+
+
+@respx.mock
+def test_cover_of_a_collection_from_deezer(client, song, monkeypatch):
+    monkeypatch.setattr(lookup, "read_tags", lambda path: (TagData(artist="ABBA", title="Waterloo", album="Hits of 1974"), None))
+    respx.get(RELEASE).respond(json={"releases": []})
+    respx.get(f"{DEEZER}/album").respond(json={"data": [deezer("Hits of 1974", "Other")]})
+    songs = [{"title": t, "artist": {"name": "ABBA"}, "album": deezer(a)} for t, a in (("Waterloo", "Gold"), ("Other", "Hits of 1974"))]
+    route = respx.get(DEEZER).respond(json={"data": songs})
+    respx.get(APPLE).respond(json={"results": []})
+    assert cover(client, song).json()["note"] == "Album not found"
+    route.respond(json={"data": [*songs, {"title": 'Waterloo (From "A Film")', "title_short": "Waterloo", "artist": {"name": "ABBA"}, "album": deezer("Hits of 1974")}]})
+    assert cover(client, song).json()["note"] == "From Deezer"
+
+
+@respx.mock
+def test_cover_says_which_websites_are_busy(client, song):
+    respx.get(RELEASE).respond(503)
+    no_deezer()
+    route = respx.get(APPLE).respond(json={"results": []})
+    assert cover(client, song).json()["note"] == "Not at Deezer or Apple, and MusicBrainz is busy"
+    route.respond(403)
+    body = cover(client, song).json()
+    assert (body["note"], body["retry"]) == ("Not at Deezer, and MusicBrainz and Apple are busy", True)
+
+
+@respx.mock
 def test_cover_websites_down(client, song):
+    no_deezer(error={"code": 700, "message": "Service busy"})
     respx.get(RELEASE).respond(json={"releases": [release(GROUP)]})
     respx.head(front(GROUP) + "-250").mock(side_effect=httpx.ConnectError("no"))
     respx.get(APPLE).respond(500)
@@ -382,7 +434,7 @@ def test_same_album(a, b, expected):
 
 
 @respx.mock
-@pytest.mark.parametrize("url", [front(GROUP) + "-1200", f"{ART}/1200x1200bb.jpg"])
+@pytest.mark.parametrize("url", [front(GROUP) + "-1200", f"{ART}/1200x1200bb.jpg", f"{DZ}/1000x1000-000000-80-0-0.jpg"])
 def test_save_found_cover(client, sample_mp3, url):
     respx.get(url).respond(content=b"\xff\xd8\xff\xe0 picture")
     file_id = register_file(str(sample_mp3))
@@ -395,6 +447,7 @@ def test_save_found_cover(client, sample_mp3, url):
     "http://192.168.1.1/admin", "file:///etc/passwd", "https://is1-ssl.mzstatic.com.evil.example/image/thumb/a.jpg",
     f"https://evil.example/{ART}/1200x1200bb.jpg", "https://is1-ssl.mzstatic.com@evil.example/image/thumb/a.jpg",
     front(GROUP) + "-1200\n",
+    "https://evil.example/x.dzcdn.net/images/cover/a.jpg", "https://cdn-images.dzcdn.net.evil.example/images/cover/a.jpg",
 ])
 def test_other_addresses_are_refused(client, sample_mp3, url):
     before = sample_mp3.read_bytes()

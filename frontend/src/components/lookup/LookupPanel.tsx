@@ -17,7 +17,7 @@ const KINDS: { kind: LookupKind; label: string; tag?: string; source: string }[]
   { kind: 'genre', label: 'Genre', tag: 'genre', source: 'from MusicBrainz or Apple' },
   { kind: 'year', label: 'Year', tag: 'year', source: 'when the song first came out, from MusicBrainz or Apple' },
   { kind: 'lyrics', label: 'Lyrics', tag: 'lyrics', source: 'from LRCLIB' },
-  { kind: 'cover', label: 'Cover', source: 'of the album, from Cover Art Archive or Apple' },
+  { kind: 'cover', label: 'Cover', source: 'of the album, from Cover Art Archive, Deezer or Apple' },
 ];
 
 /** After this many failures in a row, the website or the library is not working. */

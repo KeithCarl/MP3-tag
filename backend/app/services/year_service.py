@@ -38,4 +38,4 @@ async def find_year(tags: TagData) -> LookupResult:
         year = _first_year([s.get("releaseDate") for s in songs])
         return None if year == _NO_YEAR else LookupResult(value=str(year))
 
-    return await song_search.musicbrainz_or_apple(ask_musicbrainz, ask_apple)
+    return await song_search.musicbrainz_or_backup(ask_musicbrainz, {"Apple": ask_apple})
