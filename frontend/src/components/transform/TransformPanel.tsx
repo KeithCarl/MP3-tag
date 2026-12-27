@@ -32,7 +32,7 @@ export function TransformPanel({ title, action, children }: TransformPanelProps)
   // In the order shown, which is what track numbering follows. useShallow keeps the
   // same array while a scan adds other files, so the preview does not restart.
   const selectedFiles = useFileStore(
-    useShallow((s) => getVisibleFiles(s.files.filter((f) => s.selectedIds.has(f.file_id)), s)),
+    useShallow((s) => getVisibleFiles(s.files, s).filter((f) => s.selectedIds.has(f.file_id))),
   );
   const { backup, setBackup } = useEditStore();
   const { setPanel } = useUIStore();

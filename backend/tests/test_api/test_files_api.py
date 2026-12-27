@@ -6,6 +6,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from main import app
+from app.services import scanner
 from app.config import settings
 from app.dependencies import register_file
 from tests.helpers import create_minimal_mp3
@@ -179,6 +180,15 @@ def test_scan_stream_order_and_limit(client, allowed_root_override):
     for limit, capped in ((20, False), (16, True), (3, True)):
         *files, done = stream_events(client, paths=[root], limit=limit)
         assert (len(files), done["capped"]) == (limit, capped)
+
+
+def test_scan_stream_has_no_limit(client, allowed_root_override, monkeypatch):
+    song = create_minimal_mp3(allowed_root_override / "song.mp3")
+    info = scanner._build_file_info(str(song))
+    monkeypatch.setattr(scanner, "_build_file_info", lambda path: info)
+    monkeypatch.setattr(scanner, "iter_mp3_paths", lambda paths, depth: iter(["x"] * 6000))
+    *files, done = stream_events(client, paths=[str(allowed_root_override)])
+    assert (len(files), done["total"], done["capped"]) == (6000, 6000, False)
 
 
 def test_scan_stream_reports_problems(client, allowed_root_override):

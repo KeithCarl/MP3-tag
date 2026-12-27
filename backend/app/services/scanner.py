@@ -21,12 +21,10 @@ def scan_folders(
 ) -> tuple[list[MP3FileInfo], bool]:
     """
     Scan folder paths for MP3 files up to max_depth.
-    Returns (files, was_capped) where was_capped=True if file limit hit.
+    There is no limit if max_files is None. Returns (files, was_capped) where was_capped=True if file limit hit.
     """
     if max_depth is None:
         max_depth = settings.max_scan_depth
-    if max_files is None:
-        max_files = settings.max_scan_files
 
     results: list[MP3FileInfo] = []
     capped = False
@@ -53,7 +51,7 @@ def scan_folders(
             for fname in sorted(files):
                 if not fname.lower().endswith(".mp3"):
                     continue
-                if len(results) >= max_files:
+                if max_files is not None and len(results) >= max_files:
                     capped = True
                     return results, capped
 
