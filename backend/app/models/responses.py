@@ -94,3 +94,4 @@ class LookupResult(BaseModel):
     value: str | None = None
     note: str = ""  # why there is no value, or where it comes from
     retry: bool = False  # no value now, but maybe later
+    thumbnail_url: str | None = None  # small version, if the value is the address of a picture

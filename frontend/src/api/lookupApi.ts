@@ -1,6 +1,6 @@
 import { apiClient } from './client';
 
-export type LookupKind = 'bpm' | 'genre' | 'lyrics';
+export type LookupKind = 'bpm' | 'genre' | 'year' | 'lyrics' | 'cover';
 
 export interface LookupResult {
   value: string | null;
@@ -8,6 +8,8 @@ export interface LookupResult {
   note: string;
   /** No value now, but maybe later. */
   retry: boolean;
+  /** Small version, if the value is the address of a picture. */
+  thumbnail_url?: string | null;
 }
 
 export const lookupApi = {

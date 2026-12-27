@@ -8,12 +8,17 @@ from mutagen.mp3 import MP3
 from app.dependencies import get_registered_path
 from app.models.file_info import TagData
 from app.models.responses import LookupResult
-from app.services import bpm_service, genre_service, lyrics_service
+from app.services import (
+    bpm_service,
+    cover_art_service,
+    genre_service,
+    lyrics_service,
+    song_search,
+    year_service,
+)
 from app.services.tag_reader import read_tags
 
 router = APIRouter()
-
-_NAME_NEEDED = LookupResult(note="Needs a title and an artist")
 
 
 async def _read(file_id: str) -> tuple[str, TagData, float]:
@@ -45,16 +50,36 @@ async def find_bpm(file_id: str):
         raise HTTPException(422, str(e))
 
 
-@router.get("/genre/{file_id}", response_model=LookupResult)
-async def find_genre(file_id: str, first: bool = True):
-    """Search MusicBrainz, and else Apple, for the genres of the song. `first`: a new search starts."""
+async def _search(file_id: str, first: bool, needs: tuple[str, ...], find) -> LookupResult:
+    """`first`: a new search starts, so the websites are asked again."""
     _, tags, _ = await _read(file_id)
-    if not tags.title or not tags.artist:
-        return _NAME_NEEDED
+    if not all(getattr(tags, field) for field in needs):
+        return LookupResult(note=f"Needs {' and '.join(needs)}")
+    if first:
+        song_search.start_new_search()
+        cover_art_service.forget()
     try:
-        return await genre_service.find_genre(tags, first)
+        return await find(tags)
     except httpx.HTTPError:
         raise HTTPException(502, "MusicBrainz and Apple don't answer. Try again later.")
+
+
+@router.get("/genre/{file_id}", response_model=LookupResult)
+async def find_genre(file_id: str, first: bool = True):
+    """Search MusicBrainz, and else Apple, for the genres of the song."""
+    return await _search(file_id, first, ("title", "artist"), genre_service.find_genre)
+
+
+@router.get("/year/{file_id}", response_model=LookupResult)
+async def find_year(file_id: str, first: bool = True):
+    """Search MusicBrainz, and else Apple, for the year the song first came out."""
+    return await _search(file_id, first, ("title", "artist"), year_service.find_year)
+
+
+@router.get("/cover/{file_id}", response_model=LookupResult)
+async def find_cover(file_id: str, first: bool = True):
+    """Search for the cover of the album. The value is its address, for /covers/{id}/from-address."""
+    return await _search(file_id, first, ("album", "artist"), cover_art_service.find_cover)
 
 
 @router.get("/lyrics/{file_id}", response_model=LookupResult)
@@ -62,7 +87,7 @@ async def find_lyrics(file_id: str):
     """Search LRCLIB for the lyrics of the song."""
     _, tags, duration = await _read(file_id)
     if not tags.title or not tags.artist:
-        return _NAME_NEEDED
+        return LookupResult(note="Needs title and artist")
     try:
         return await lyrics_service.find_lyrics(tags, duration)
     except httpx.HTTPError as e:

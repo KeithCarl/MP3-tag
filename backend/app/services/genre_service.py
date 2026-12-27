@@ -1,22 +1,15 @@
 """Genres of a song, as voted by the users of MusicBrainz, or else from Apple."""
-import time
-
-import httpx
-
 from app.models.file_info import TagData
 from app.models.responses import LookupResult
-from app.services import apple_service, musicbrainz_service
-from app.services.song_match import plain_artist, plain_title, same, same_artist, same_title
+from app.services import apple_service, song_search
+from app.services.song_match import plain_artist, same, same_title
 
 MAX_GENRES = 3
-# How long to keep trying for one song, and how long to leave a busy MusicBrainz alone
-_PATIENCE_SECONDS = 30
-_REST_SECONDS = 120
-_URL = "https://musicbrainz.org/ws/2/recording"
+# These say nothing about the song
+_NO_GENRES = {"", "music", "other"}
 _UPPERCASE = {"edm", "ebm", "idm", "uk", "us", "nwobhm", "aor", "r&b", "dj", "j-pop", "k-pop"}
 _SPECIAL = {"j-pop": "J-Pop", "k-pop": "K-Pop"}
 
-_rest_until = float("-inf")
 _OF_ARTIST = "Genre of the artist"
 
 
@@ -38,68 +31,27 @@ def _top_genres(*entities: dict) -> str | None:
     return "; ".join(_write_name(n) for n in names[:MAX_GENRES]) or None
 
 
-def _is_by(entity: dict, artist: str) -> bool:
-    credits = entity.get("artist-credit") or []
-    full = "".join(c.get("name", "") + c.get("joinphrase", "") for c in credits)
-    return any(same_artist(artist, name) for name in [full, *(c.get("name", "") for c in credits)])
-
-
 def _votes(recording: dict) -> int:
     return sum(max(tag.get("count", 0), 0) for tag in recording.get("tags") or [])
 
 
-async def find_genre(tags: TagData, first: bool = True) -> LookupResult:
-    """
-    Genres of the song or its album, else from Apple, else of its artist.
-    After MusicBrainz was busy, the next songs only ask Apple for a while, unless
-    `first` says that a new search starts. Raises httpx.HTTPError if neither answers.
-    """
-    global _rest_until
-    problem: httpx.HTTPError | None = None
-    if first:
-        _rest_until = float("-inf")
-    resting = time.monotonic() < _rest_until
-    if resting:
-        result = LookupResult()
-    else:
-        try:
-            result = await _ask_musicbrainz(tags)
-        except httpx.HTTPError as e:
-            problem = e
-            result = LookupResult()
-            _rest_until = time.monotonic() + _REST_SECONDS
-    if result.value and result.note != _OF_ARTIST:
-        return result
+async def find_genre(tags: TagData) -> LookupResult:
+    """Genres of the song or its album, else from Apple, else of its artist."""
 
-    no_answer = resting or problem is not None
-    try:
-        genre = await apple_service.find_genre(tags.title or "", tags.artist or "")
-    except httpx.HTTPError as e:
-        if no_answer:
-            raise problem or e
-        return result
-    if genre:
-        return LookupResult(value=genre, note="From Apple")
-    if no_answer:
-        return LookupResult(note="Not at Apple, and MusicBrainz is busy", retry=True)
-    return result
+    async def ask_apple() -> LookupResult | None:
+        songs = await apple_service.find_songs(tags.title or "", tags.artist or "")
+        genres = [s.get("primaryGenreName") or "" for s in songs]
+        genre = next((g for g in genres if g.casefold() not in _NO_GENRES), None)
+        return LookupResult(value=genre) if genre else None
+
+    return await song_search.musicbrainz_or_apple(
+        lambda: _ask_musicbrainz(tags), ask_apple, lambda result: result.note != _OF_ARTIST
+    )
 
 
 async def _ask_musicbrainz(tags: TagData) -> LookupResult:
-    give_up_at = time.monotonic() + _PATIENCE_SECONDS
-    quote = musicbrainz_service.quote_query
-    title, artist, album = tags.title or "", tags.artist or "", tags.album or ""
-    # "+" is required; the album only puts recordings from that album first
-    query = f"+recording:{quote(plain_title(title))} +artist:{quote(plain_artist(artist))}"
-    if album:
-        query += f" release:{quote(plain_title(album))}"
-    data = await musicbrainz_service._mb_get(
-        _URL, {"query": query, "fmt": "json", "limit": 50}, _PATIENCE_SECONDS
-    )
-    matches = [
-        r for r in data.get("recordings", [])
-        if same_title(title, r.get("title", "")) and _is_by(r, artist)
-    ]
+    artist, album = tags.artist or "", tags.album or ""
+    matches, _ = await song_search.find_recordings(tags)
     if not matches:
         return LookupResult(note="Song not found")
 
@@ -110,10 +62,9 @@ async def _ask_musicbrainz(tags: TagData) -> LookupResult:
         return _votes(recording), on_album, len(releases)
 
     best = max(matches, key=quality)
-    song = await musicbrainz_service._mb_get(
-        f"{_URL}/{best['id']}",
-        {"inc": "genres+artists+releases+release-groups", "fmt": "json"},
-        give_up_at - time.monotonic(),
+    song = await song_search.ask_musicbrainz(
+        f"{song_search.RECORDING_URL}/{best['id']}",
+        {"inc": "genres+artists+releases+release-groups"},
     )
     releases = [r for r in song.get("releases") or [] if album and same_title(album, r.get("title", ""))]
     groups = {r["release-group"]["id"]: r["release-group"] for r in releases if r.get("release-group")}

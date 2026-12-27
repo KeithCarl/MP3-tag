@@ -46,6 +46,11 @@ class CoverFromReleaseRequest(BaseModel):
     backup: bool = True
 
 
+class CoverFromAddressRequest(BaseModel):
+    url: str
+    backup: bool = True
+
+
 class MBApplyRequest(BaseModel):
     file_id: str
     recording_id: str
