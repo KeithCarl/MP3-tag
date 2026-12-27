@@ -1,7 +1,7 @@
-"""Genres of a song, as voted by the users of MusicBrainz, or else from Apple."""
+"""Genres of a song, as voted by the users of MusicBrainz, or else from Deezer or Apple."""
 from app.models.file_info import TagData
 from app.models.responses import LookupResult
-from app.services import apple_service, song_search
+from app.services import apple_service, deezer_service, song_search
 from app.services.song_match import plain_artist, same, same_title
 
 MAX_GENRES = 3
@@ -36,7 +36,11 @@ def _votes(recording: dict) -> int:
 
 
 async def find_genre(tags: TagData) -> LookupResult:
-    """Genres of the song or its album, else from Apple, else of its artist."""
+    """Genres of the song or its album, else from Deezer or Apple, else of its artist."""
+
+    async def ask_deezer() -> LookupResult | None:
+        genres = await deezer_service.find_genres(tags.title or "", tags.artist or "", tags.album or "")
+        return LookupResult(value="; ".join(genres[:MAX_GENRES])) if genres else None
 
     async def ask_apple() -> LookupResult | None:
         songs = await apple_service.find_songs(tags.title or "", tags.artist or "")
@@ -45,7 +49,9 @@ async def find_genre(tags: TagData) -> LookupResult:
         return LookupResult(value=genre) if genre else None
 
     return await song_search.musicbrainz_or_backup(
-        lambda: _ask_musicbrainz(tags), {"Apple": ask_apple}, lambda result: result.note != _OF_ARTIST
+        lambda: _ask_musicbrainz(tags),
+        {"Deezer": ask_deezer, "Apple": ask_apple},
+        lambda result: result.note != _OF_ARTIST,
     )
 
 

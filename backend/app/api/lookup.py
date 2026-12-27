@@ -9,6 +9,7 @@ from app.dependencies import get_registered_path
 from app.models.file_info import TagData
 from app.models.responses import LookupResult
 from app.services import (
+    album_artist_service,
     bpm_service,
     cover_art_service,
     genre_service,
@@ -54,7 +55,7 @@ async def _search(file_id: str, first: bool, needs: tuple[str, ...], find) -> Lo
     """`first`: a new search starts, so the websites are asked again."""
     _, tags, _ = await _read(file_id)
     if not all(getattr(tags, field) for field in needs):
-        return LookupResult(note=f"Needs {' and '.join(needs)}")
+        return LookupResult(note=f"Needs {', '.join(needs[:-1])} and {needs[-1]}")
     if first:
         song_search.start_new_search()
         cover_art_service.forget()
@@ -66,7 +67,7 @@ async def _search(file_id: str, first: bool, needs: tuple[str, ...], find) -> Lo
 
 @router.get("/genre/{file_id}", response_model=LookupResult)
 async def find_genre(file_id: str, first: bool = True):
-    """Search MusicBrainz, and else Apple, for the genres of the song."""
+    """Search MusicBrainz, and else Deezer or Apple, for the genres of the song."""
     return await _search(file_id, first, ("title", "artist"), genre_service.find_genre)
 
 
@@ -74,6 +75,13 @@ async def find_genre(file_id: str, first: bool = True):
 async def find_year(file_id: str, first: bool = True):
     """Search MusicBrainz, and else Apple, for the year the song first came out."""
     return await _search(file_id, first, ("title", "artist"), year_service.find_year)
+
+
+@router.get("/album_artist/{file_id}", response_model=LookupResult)
+async def find_album_artist(file_id: str, first: bool = True):
+    """Search MusicBrainz, and else Deezer, for the artist of the whole album."""
+    needs = ("title", "artist", "album")
+    return await _search(file_id, first, needs, album_artist_service.find_album_artist)
 
 
 @router.get("/cover/{file_id}", response_model=LookupResult)

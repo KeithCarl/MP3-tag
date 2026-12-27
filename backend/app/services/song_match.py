@@ -43,10 +43,16 @@ def same_artist(a: str, b: str) -> bool:
 
 _DISC = re.compile(r"[\s,-]*[(\[]?\b(?:disc|disk|cd)\s*\d+\b[)\]]?\s*$", re.IGNORECASE)
 
+# "8 Mile (Music From The Motion Picture)", "Top Gun - Original Soundtrack"
+_SOUNDTRACK = re.compile(
+    r"\s*(?:[(\[]|\s-\s|:\s)[^()\[\]]*\b(?:soundtrack|motion picture|music from)\b.*$", re.IGNORECASE
+)
+
 
 def plain_album(album: str) -> str:
-    """Album without version and disc number, such as "(Deluxe Edition)" and "[CD 2]"."""
-    return plain_title(_DISC.sub("", album).strip() or album)
+    """Album without version, disc number and "(Original Soundtrack)"."""
+    short = _SOUNDTRACK.sub("", _DISC.sub("", album)).strip()
+    return plain_title(short or album)
 
 
 def same_album(a: str, b: str) -> bool:

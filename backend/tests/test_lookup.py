@@ -16,7 +16,7 @@ from app.config import settings
 from app.dependencies import register_file
 from app.models.file_info import TagData
 from app.services import (
-    apple_service, bpm_service, bpm_worker, cover_service, genre_service, lyrics_service,
+    apple_service, bpm_service, bpm_worker, album_artist_service, cover_service, genre_service, lyrics_service,
     musicbrainz_service, song_search,
 )
 from app.services.song_match import plain_title, same_album, same_artist, same_title
@@ -25,6 +25,7 @@ from main import app
 
 MB = "https://musicbrainz.org/ws/2/recording"
 APPLE = "https://itunes.apple.com/search"
+DEEZER = "https://api.deezer.com/search"
 LRC = "https://lrclib.net/api"
 
 
@@ -136,6 +137,7 @@ def test_three_most_voted_genres(client, song):
 
 @respx.mock
 def test_genre_of_album_then_artist(client, song):
+    no_deezer()
     respx.get(APPLE).respond(json={"results": []})
     respx.get(MB).respond(json={"recordings": [recording()]})
     this = {"title": "Waterloo", "genres": [], "release-group": {"id": "g", "genres": genres(glam_rock=2)}}
@@ -152,6 +154,7 @@ def test_genre_of_album_then_artist(client, song):
 
 @respx.mock
 def test_genre_of_another_song_is_refused(client, song):
+    no_deezer()
     respx.get(APPLE).respond(json={"results": [apple(title="Waterloo Sunset"), apple(artist="Other"), apple("Music")]})
     wrong = [recording(title="Waterloo Sunset"), recording(artist="Doctor and the Medics")]
     respx.get(MB).respond(json={"recordings": wrong})
@@ -181,6 +184,7 @@ def ask(client, song, first=True):
 
 @respx.mock
 def test_waits_for_a_busy_musicbrainz(client, song, clock):
+    no_deezer()
     apple_route = respx.get(APPLE)
 
     def answer(request):
@@ -199,6 +203,7 @@ def test_waits_for_a_busy_musicbrainz(client, song, clock):
 
 @respx.mock
 def test_never_waits_longer_than_30_seconds_for_an_answer(client, song, clock):
+    no_deezer()
     respx.get(MB).mock(side_effect=lambda r: httpx.Response(200 if clock.time > 1020 else 503, json={"recordings": [recording()]}))
     respx.get(f"{MB}/r1").respond(503)
     respx.get(APPLE).respond(json={"results": [apple()]})
@@ -208,6 +213,7 @@ def test_never_waits_longer_than_30_seconds_for_an_answer(client, song, clock):
 
 @respx.mock
 def test_busy_musicbrainz_is_left_alone_for_a_while(client, song, clock):
+    no_deezer()
     musicbrainz = respx.get(MB).respond(503)
     respx.get(APPLE).respond(json={"results": [apple()]})
     assert ask(client, song).json()["note"] == "From Apple"
@@ -225,6 +231,7 @@ def test_busy_musicbrainz_is_left_alone_for_a_while(client, song, clock):
 
 @respx.mock
 def test_musicbrainz_down(client, song):
+    no_deezer()
     respx.get(MB).mock(side_effect=httpx.ConnectError("no"))
     respx.get(APPLE).respond(json={"results": [apple("Other"), apple("Schlager")]})
     assert ask(client, song).json()["value"] == "Schlager"
@@ -232,6 +239,7 @@ def test_musicbrainz_down(client, song):
 
 @respx.mock
 def test_apple_is_asked_before_the_artist(client, song):
+    no_deezer()
     respx.get(MB).respond(json={"recordings": [recording()]})
     respx.get(f"{MB}/r1").respond(json=recording(artist_genres=genres(disco=5)))
     route = respx.get(APPLE).respond(json={"results": [apple()]})
@@ -243,6 +251,7 @@ def test_apple_is_asked_before_the_artist(client, song):
 
 @respx.mock
 def test_song_can_be_tried_again_later(client, song):
+    no_deezer(error={"code": 700, "message": "Service busy"})
     respx.get(MB).respond(503)
     route = respx.get(APPLE).respond(json={"results": []})
     assert ask(client, song).json()["retry"] is True
@@ -254,6 +263,7 @@ def test_song_can_be_tried_again_later(client, song):
 
 @respx.mock
 def test_apple_is_not_asked_too_often(client, song, clock):
+    no_deezer()
     respx.get(MB).respond(json={"recordings": []})
 
     def answer(request):
@@ -314,10 +324,97 @@ def test_year_and_genre_share_their_searches(client, song):
     assert search.call_count == 2
 
 
+# --- Deezer's genres, and album artist ---
+
+def on_deezer(*songs):
+    """Songs as (title, album, album id)."""
+    data = [{"title": t, "artist": {"name": "ABBA"}, "album": deezer(a, id_=i)} for t, a, i in songs]
+    return respx.get(DEEZER).respond(json={"data": data})
+
+
+def deezer_album(id_, artist="ABBA", *names):
+    answer = {"artist": {"name": artist}, "genres": {"data": [{"name": n} for n in names]}}
+    return respx.get(f"https://api.deezer.com/album/{id_}").respond(json=answer)
+
+
+@respx.mock
+def test_genre_from_deezer(client, song):
+    respx.get(MB).respond(503)
+    on_deezer(("Other", "Waterloo", 1), ("Waterloo", "Gold", 2), ("Waterloo", "Waterloo", 3))
+    deezer_album(3, "ABBA", "Films/Games", "Pop", "Rap/Hip Hop")
+    apple_route = respx.get(APPLE)
+    body = ask(client, song).json()
+    assert (body["value"], body["note"]) == ("Pop; Hip Hop", "From Deezer")
+    assert not apple_route.called
+
+
+@respx.mock
+def test_genre_from_another_album_at_deezer(client, song):
+    respx.get(MB).respond(json={"recordings": []})
+    on_deezer(("Waterloo", "Gold", 2), ("Waterloo", "Hits", 4))
+    deezer_album(2)
+    deezer_album(4, "ABBA", "Pop")
+    assert ask(client, song).json()["value"] == "Pop"
+
+
+def album_artist(client, song, first=True):
+    return client.get(f"/api/v1/lookup/album_artist/{song}", params={"first": first}).json()
+
+
+def on_release(id_, title, artist):
+    return {"id": id_, "title": title, "artist-credit": [{"name": artist}]}
+
+
+@respx.mock
+def test_album_artist(client, song):
+    releases = [
+        on_release("a", "Party Mix", "DJ"), on_release("b", "Waterloo", "Various Artists"),
+        on_release("c", "Waterloo", "Various Artists"), on_release("d", "Waterloo", "Abba"),
+        *(on_release(f"x{i}", "Waterloo: Live", "Else") for i in range(3)), {"id": "e", "title": "Waterloo"},
+    ]
+    search = respx.get(MB).respond(json={"recordings": [recording(releases=releases, **{"first-release-date": "1974"}), recording(releases=releases[3:4])]})
+    assert album_artist(client, song)["value"] == "Various Artists"
+    # Shares its search with the year
+    year(client, song, first=False)
+    assert search.call_count == 1
+
+
+@respx.mock
+def test_album_artist_in_the_users_spelling(client, song):
+    respx.get(MB).respond(json={"recordings": [recording(releases=[on_release("a", "Waterloo", "Ábba")])]})
+    assert album_artist(client, song)["value"] == "ABBA"
+
+
+@pytest.mark.parametrize("name,artist,expected", [
+    ("JAŸ-Z", "Jay-Z/Linkin Park", "Jay-Z"), ("AC/DC", "AC/DC feat. X", "AC/DC"), ("AC/DC", "Ac/Dc", "Ac/Dc"), ("Queen", "ABBA", "Queen"),
+])
+def test_own_spelling(name, artist, expected):
+    assert album_artist_service._own_spelling(name, artist) == expected
+
+
+@respx.mock
+def test_album_artist_from_deezer(client, song):
+    respx.get(MB).respond(503)
+    on_deezer(("Waterloo", "Waterloo", 3))
+    deezer_album(3, "Various Artists")
+    body = album_artist(client, song)
+    assert (body["value"], body["note"]) == ("Various Artists", "From Deezer")
+    # The song is not there, but the album is
+    no_deezer().respond(json={"data": [deezer()]})
+    assert album_artist(client, song)["value"] == "ABBA"
+    no_deezer()
+    body = album_artist(client, song)
+    assert (body["note"], body["retry"]) == ("Not at Deezer, and MusicBrainz is busy", True)
+
+
+def test_album_artist_needs_an_album(client, song, monkeypatch):
+    monkeypatch.setattr(lookup, "read_tags", lambda path: (TagData(artist="ABBA", title="X"), None))
+    assert album_artist(client, song)["note"] == "Needs title, artist and album"
+
+
 # --- Cover ---
 
 RELEASE = "https://musicbrainz.org/ws/2/release"
-DEEZER = "https://api.deezer.com/search"
 DZ = "https://cdn-images.dzcdn.net/images/cover/abc123"
 GROUP = "11111111-2222-3333-4444-555555555555"
 OTHER = "99999999-2222-3333-4444-555555555555"
@@ -332,8 +429,8 @@ def release(group, title="Waterloo", artist="ABBA"):
     return {"title": title, "artist-credit": [{"name": artist}], "release-group": {"id": group}}
 
 
-def deezer(title="Waterloo", artist="ABBA"):
-    return {"title": title, "artist": {"name": artist}, "cover_xl": f"{DZ}/1000x1000-000000-80-0-0.jpg", "cover_medium": f"{DZ}/250x250-000000-80-0-0.jpg"}
+def deezer(title="Waterloo", artist="ABBA", id_=1):
+    return {"id": id_, "title": title, "artist": {"name": artist}, "cover_xl": f"{DZ}/1000x1000-000000-80-0-0.jpg", "cover_medium": f"{DZ}/250x250-000000-80-0-0.jpg"}
 
 
 def no_deezer(**answer):
@@ -427,7 +524,9 @@ def test_cover_needs_an_album(client, song, monkeypatch):
 
 @pytest.mark.parametrize("a,b,expected", [
     ("ABBA Gold", "ABBA Gold: Greatest Hits", True), ("Hits [CD 2]", "Hits", True),
-    ("Arrival (Deluxe Edition)", "Arrival", True), ("Now: 50", "Now: 60", False), ("Gold", "Gold Rush", False),
+    ("Arrival (Deluxe Edition)", "Arrival", True), ("8 Mile (Music From And Inspired By The Motion Picture)", "8 Mile", True),
+    ("Top Gun - Motion Picture Soundtrack (Special Expanded Edition)", "Top Gun", True), ("Music from Big Pink", "Big Pink", False),
+    ("Now: 50", "Now: 60", False), ("Gold", "Gold Rush", False),
 ])
 def test_same_album(a, b, expected):
     assert same_album(a, b) is expected

@@ -14,8 +14,9 @@ import type { MP3FileInfo } from '../../types/mp3File';
 /** `tag` is where the value is saved; the cover is not a text and is saved on its own. */
 const KINDS: { kind: LookupKind; label: string; tag?: string; source: string }[] = [
   { kind: 'bpm', label: 'BPM', tag: 'TBPM', source: 'your server listens to the song' },
-  { kind: 'genre', label: 'Genre', tag: 'genre', source: 'from MusicBrainz or Apple' },
+  { kind: 'genre', label: 'Genre', tag: 'genre', source: 'from MusicBrainz, Deezer or Apple' },
   { kind: 'year', label: 'Year', tag: 'year', source: 'when the song first came out, from MusicBrainz or Apple' },
+  { kind: 'album_artist', label: 'Album artist', tag: 'album_artist', source: 'from MusicBrainz or Deezer' },
   { kind: 'lyrics', label: 'Lyrics', tag: 'lyrics', source: 'from LRCLIB' },
   { kind: 'cover', label: 'Cover', source: 'of the album, from Cover Art Archive, Deezer or Apple' },
 ];
@@ -40,7 +41,7 @@ const isSame = (kind: LookupKind, current: string, value: string) =>
 
 const rowKey = (fileId: string, kind: LookupKind) => `${fileId}:${kind}`;
 
-/** Finds BPM, genre, year, lyrics and cover for the selected songs. The user checks them before they are saved. */
+/** Finds BPM, genre, year, album artist, lyrics and cover for the selected songs. The user checks them before they are saved. */
 export function LookupPanel() {
   const selectedIds = useFileStore((s) => s.selectedIds);
   const visible = useVisibleFiles();
