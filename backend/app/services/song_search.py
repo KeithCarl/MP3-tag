@@ -1,4 +1,4 @@
-"""Shared by the searches for genre, year and cover: MusicBrainz first, Apple as backup."""
+"""Shared by the searches for genre, year and cover: MusicBrainz first, others as backup."""
 import asyncio
 import time
 from collections.abc import Awaitable, Callable
@@ -68,14 +68,14 @@ async def find_recordings(tags: TagData, extra: str = "") -> tuple[list[dict], b
         return _recordings[key]
 
 
-async def musicbrainz_or_apple(
+async def musicbrainz_or_backup(
     ask_first: Callable[[], Awaitable[LookupResult]],
-    ask_apple: Callable[[], Awaitable[LookupResult | None]],
+    backups: dict[str, Callable[[], Awaitable[LookupResult | None]]],
     is_good: Callable[[LookupResult], bool] = lambda result: True,
 ) -> LookupResult:
     """
-    Apple is only asked if MusicBrainz gives nothing good. After MusicBrainz was busy, it
-    is left alone for a while. Raises httpx.HTTPError if neither answers.
+    The backups, by name, are asked in turn if MusicBrainz gives nothing good. After
+    MusicBrainz was busy, it is left alone for a while. Raises httpx.HTTPError if none answers.
     """
     global _rest_until
     problem: httpx.HTTPError | None = None
@@ -89,15 +89,21 @@ async def musicbrainz_or_apple(
     if result.value and is_good(result):
         return result
 
-    try:
-        backup = await ask_apple()
-    except httpx.HTTPError:
-        if problem:
-            raise problem from None
-        return result
-    if backup:
-        backup.note = "From Apple"
-        return backup
+    without, busy = [], ["MusicBrainz"] if problem else []
+    for name, ask in backups.items():
+        try:
+            backup = await ask()
+        except httpx.HTTPError:
+            busy.append(name)
+            continue
+        if backup:
+            backup.note = f"From {name}"
+            return backup
+        without.append(name)
+    if problem and not without:
+        raise problem
     if problem:
-        return LookupResult(note="Not at Apple, and MusicBrainz is busy", retry=True)
+        verb = "is" if len(busy) == 1 else "are"
+        note = f"Not at {' or '.join(without)}, and {' and '.join(busy)} {verb} busy"
+        return LookupResult(note=note, retry=True)
     return result

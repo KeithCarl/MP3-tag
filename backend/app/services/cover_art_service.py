@@ -7,7 +7,7 @@ import httpx
 from app.config import settings
 from app.models.file_info import TagData
 from app.models.responses import CoverCandidate, LookupResult
-from app.services import apple_service, musicbrainz_service, song_search
+from app.services import apple_service, deezer_service, musicbrainz_service, song_search
 from app.services.cover_service import MAX_COVER_BYTES, InvalidCoverError
 from app.services.song_match import plain_album, plain_artist, same, same_album
 
@@ -17,7 +17,8 @@ _MAX_GROUPS = 3
 # The server must not be used to open other addresses, such as those in the home network
 _COVER_ADDRESS = re.compile(
     r"https://coverartarchive\.org/release(-group)?/[0-9a-f-]{36}/front-1200"
-    r"|https://is\d+-ssl\.mzstatic\.com/image/thumb/[\w./%-]+\.jpg",
+    r"|https://is\d+-ssl\.mzstatic\.com/image/thumb/[\w./%-]+\.jpg"
+    r"|https://[\w-]+\.dzcdn\.net/images/cover/[\w/-]+\.jpg",
     re.IGNORECASE,
 )
 
@@ -80,18 +81,26 @@ async def find_cover(tags: TagData) -> LookupResult:
                 return LookupResult(value=f"{url}-1200", thumbnail_url=f"{url}-250")
         return LookupResult(note="No cover known" if groups else "Album not found")
 
-    async def ask_apple() -> LookupResult | None:
-        urls = await apple_service.find_cover(album, artist)
+    def result(urls: tuple[str, str] | None) -> LookupResult | None:
         return LookupResult(value=urls[0], thumbnail_url=urls[1]) if urls else None
+
+    async def ask_deezer() -> LookupResult | None:
+        return result(await deezer_service.find_cover(album, artist, tags.title or "", tags.artist or ""))
+
+    async def ask_apple() -> LookupResult | None:
+        return result(await apple_service.find_cover(album, artist))
 
     # The songs of an album follow each other
     async with _find_lock:
         global _last_found
         if _last_found is None or _last_found[0] != key:
-            result = await song_search.musicbrainz_or_apple(ask_musicbrainz, ask_apple)
-            if result.retry:
-                return result
-            _last_found = key, result
+            # Deezer before Apple, which refuses more often
+            found = await song_search.musicbrainz_or_backup(
+                ask_musicbrainz, {"Deezer": ask_deezer, "Apple": ask_apple}
+            )
+            if found.retry:
+                return found
+            _last_found = key, found
         return _last_found[1]
 
 

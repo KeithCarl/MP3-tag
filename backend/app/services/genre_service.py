@@ -44,8 +44,8 @@ async def find_genre(tags: TagData) -> LookupResult:
         genre = next((g for g in genres if g.casefold() not in _NO_GENRES), None)
         return LookupResult(value=genre) if genre else None
 
-    return await song_search.musicbrainz_or_apple(
-        lambda: _ask_musicbrainz(tags), ask_apple, lambda result: result.note != _OF_ARTIST
+    return await song_search.musicbrainz_or_backup(
+        lambda: _ask_musicbrainz(tags), {"Apple": ask_apple}, lambda result: result.note != _OF_ARTIST
     )
 
 

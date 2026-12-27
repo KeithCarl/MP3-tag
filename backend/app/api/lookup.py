@@ -61,7 +61,7 @@ async def _search(file_id: str, first: bool, needs: tuple[str, ...], find) -> Lo
     try:
         return await find(tags)
     except httpx.HTTPError:
-        raise HTTPException(502, "MusicBrainz and Apple don't answer. Try again later.")
+        raise HTTPException(502, "The music websites don't answer. Try again later.")
 
 
 @router.get("/genre/{file_id}", response_model=LookupResult)

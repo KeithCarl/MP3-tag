@@ -6,7 +6,7 @@ from pathlib import Path
 
 from app.dependencies import clear_registry, register_file
 from app.config import settings
-from app.services import apple_service, cover_art_service, musicbrainz_service, song_search
+from app.services import apple_service, cover_art_service, deezer_service, musicbrainz_service, song_search
 from tests.helpers import create_minimal_mp3  # noqa: F401 – re-exported for test files
 
 
@@ -40,6 +40,7 @@ def no_waiting(monkeypatch):
     monkeypatch.setattr(musicbrainz_service, "_RETRY_SECONDS", 0)
     monkeypatch.setattr(musicbrainz_service, "_PATIENCE_SECONDS", 0)
     monkeypatch.setattr(song_search, "_PATIENCE_SECONDS", 0)
+    monkeypatch.setattr(deezer_service, "_BUSY_PAUSE_SECONDS", 0)
     song_search.start_new_search()
     cover_art_service.forget()
     monkeypatch.setattr(apple_service, "_PAUSE_SECONDS", 0)
