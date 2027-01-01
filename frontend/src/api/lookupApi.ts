@@ -1,6 +1,6 @@
 import { apiClient } from './client';
 
-export type LookupKind = 'bpm' | 'genre' | 'year' | 'album_artist' | 'lyrics' | 'cover';
+export type LookupKind = 'bpm' | 'genre' | 'year' | 'album' | 'album_artist' | 'lyrics' | 'cover';
 
 export interface LookupResult {
   value: string | null;
