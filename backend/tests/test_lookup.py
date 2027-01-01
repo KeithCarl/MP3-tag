@@ -495,6 +495,57 @@ def test_live_version_has_no_original_album(client, song, monkeypatch, title, li
     assert route.called is not live
 
 
+@pytest.fixture
+def in_folder(song, monkeypatch):
+    """Pretends that the song is in a folder with this name."""
+    def move(name):
+        monkeypatch.setattr(lookup, "get_registered_path", lambda file_id: f"/music/{name}/a.mp3")
+        monkeypatch.setattr(lookup, "read_tags", lambda path: (TagData(artist="ABBA", title="Waterloo"), None))
+    return move
+
+
+@respx.mock
+def test_album_from_the_folder_if_musicbrainz_is_busy(client, song, in_folder):
+    in_folder("ABBA - Waterloo - Deluxe")
+    respx.get(MB).respond(503)
+    no_deezer()
+    assert album(client, song) == {
+        "value": "Waterloo - Deluxe", "retry": True, "thumbnail_url": None,
+        "note": "From the folder name. Not at Deezer, and MusicBrainz is busy",
+    }
+    no_deezer(error={"code": 700, "message": "Service busy"})
+    body = album(client, song)
+    assert (body["value"], body["retry"]) == ("Waterloo - Deluxe", True)
+
+
+@respx.mock
+@pytest.mark.parametrize("folder,value,note", [
+    ("ABBA - Waterloo", "Waterloo", "From the folder name. Album not found"),
+    ("ABBA", None, "Album not found"), ("ABBA-Waterloo", None, "Album not found"), ("ABBA - ", None, "Album not found"),
+])
+def test_album_from_the_folder_if_not_found(client, song, in_folder, folder, value, note):
+    in_folder(folder)
+    respx.get(MB).respond(json={"recordings": []})
+    no_deezer()
+    body = album(client, song)
+    assert (body["value"], body["note"], body["retry"]) == (value, note, False)
+
+
+@respx.mock
+def test_websites_go_before_the_folder(client, song, in_folder):
+    in_folder("ABBA - My Mix")
+    respx.get(MB).respond(json={"recordings": [recording(releases=[edition("w", "Waterloo", "1974")])]})
+    assert album(client, song)["value"] == "Waterloo"
+
+
+@respx.mock
+def test_no_album_if_no_website_answers_and_no_folder_name(client, song, in_folder):
+    in_folder("Music")
+    respx.get(MB).respond(503)
+    no_deezer(error={"code": 700, "message": "Service busy"})
+    assert client.get(f"/api/v1/lookup/album/{song}").status_code == 502
+
+
 # --- Cover ---
 
 RELEASE = "https://musicbrainz.org/ws/2/release"

@@ -80,8 +80,9 @@ async def find_year(file_id: str, first: bool = True):
 
 @router.get("/album/{file_id}", response_model=LookupResult)
 async def find_album(file_id: str, first: bool = True):
-    """Search MusicBrainz, and else Deezer, for the original album of the song."""
-    return await _search(file_id, first, ("title", "artist"), album_service.find_album)
+    """Search MusicBrainz, and else Deezer, for the original album of the song. If not found, use the folder name."""
+    path = get_registered_path(file_id)
+    return await _search(file_id, first, ("title", "artist"), lambda tags: album_service.find_album(tags, path))
 
 
 @router.get("/album_artist/{file_id}", response_model=LookupResult)

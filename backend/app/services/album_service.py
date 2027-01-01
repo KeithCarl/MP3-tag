@@ -1,5 +1,8 @@
 """The original album of a song, for songs without an album tag."""
 import re
+from pathlib import Path
+
+import httpx
 
 from app.models.file_info import TagData
 from app.models.responses import LookupResult
@@ -22,7 +25,27 @@ def _rank(release: dict, artist: str) -> int:
     return 1 if kinds <= {"Compilation", "Soundtrack"} else 2
 
 
-async def find_album(tags: TagData) -> LookupResult:
+def _album_of_folder(path: str) -> str:
+    """Album from a folder named "Artist - Album", else empty."""
+    _, _, album = Path(path).parent.name.partition(" - ")
+    return album.strip()
+
+
+async def find_album(tags: TagData, path: str) -> LookupResult:
+    """The name of the folder is used if no website has the album (the owner's choice)."""
+    folder_album = _album_of_folder(path)
+    try:
+        result = await _search(tags)
+    except httpx.HTTPError:
+        if not folder_album:
+            raise
+        result = LookupResult(note="The music websites don't answer", retry=True)
+    if result.value or not folder_album:
+        return result
+    return LookupResult(value=folder_album, note=f"From the folder name. {result.note}", retry=result.retry)
+
+
+async def _search(tags: TagData) -> LookupResult:
     title, artist = tags.title or "", tags.artist or ""
     if _LIVE.search(title):
         return LookupResult(note="Live version, can be from any concert")
