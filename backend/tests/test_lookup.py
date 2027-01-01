@@ -404,12 +404,30 @@ def test_album_artist_from_deezer(client, song):
     assert album_artist(client, song)["value"] == "ABBA"
     no_deezer()
     body = album_artist(client, song)
-    assert (body["note"], body["retry"]) == ("Not at Deezer, and MusicBrainz is busy", True)
+    assert body["value"] == "ABBA"
+    assert (body["note"], body["retry"]) == ("Artist of the song. Not at Deezer, and MusicBrainz is busy", True)
 
 
-def test_album_artist_needs_an_album(client, song, monkeypatch):
-    monkeypatch.setattr(lookup, "read_tags", lambda path: (TagData(artist="ABBA", title="X"), None))
-    assert album_artist(client, song)["note"] == "Needs title, artist and album"
+@respx.mock
+@pytest.mark.parametrize("tags,value,note", [
+    ({"artist": "AC/DC feat. X", "title": "T", "album": "A"}, "AC/DC", "Artist of the song. Album not found"),
+    ({"artist": "ABBA", "title": "T"}, "ABBA", "Artist of the song. No album"),
+    ({"artist": "ABBA", "album": "A"}, "ABBA", "Artist of the song. No title"),
+    ({"title": "T", "album": "A"}, None, "Needs artist"),
+])
+def test_artist_of_the_song_as_album_artist(client, song, monkeypatch, tags, value, note):
+    monkeypatch.setattr(lookup, "read_tags", lambda path: (TagData(**tags), None))
+    respx.get(MB).respond(json={"recordings": []})
+    no_deezer()
+    body = album_artist(client, song)
+    assert (body["value"], body["note"], body["retry"]) == (value, note, False)
+
+
+@respx.mock
+def test_no_album_artist_if_no_website_answers(client, song):
+    respx.get(MB).respond(503)
+    no_deezer(error={"code": 700, "message": "Service busy"})
+    assert client.get(f"/api/v1/lookup/album_artist/{song}").status_code == 502
 
 
 # --- Album ---

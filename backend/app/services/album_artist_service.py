@@ -4,7 +4,7 @@ from collections import Counter
 from app.models.file_info import TagData
 from app.models.responses import LookupResult
 from app.services import deezer_service, song_search
-from app.services.song_match import plain_artist, same, same_album
+from app.services.song_match import plain_artist, same, same_album, without_guests
 
 
 def _own_spelling(name: str, artist: str) -> str:
@@ -13,6 +13,21 @@ def _own_spelling(name: str, artist: str) -> str:
 
 
 async def find_album_artist(tags: TagData) -> LookupResult:
+    """The artist of the song if the album is not known or not found (the owner's choice)."""
+    if tags.title and tags.album:
+        result = await _search(tags)
+        if result.value:
+            return result
+    else:
+        result = LookupResult(note="No title" if tags.album else "No album")
+    return LookupResult(
+        value=without_guests(tags.artist or ""),
+        note=f"Artist of the song. {result.note}",
+        retry=result.retry,
+    )
+
+
+async def _search(tags: TagData) -> LookupResult:
     title, artist, album = tags.title or "", tags.artist or "", tags.album or ""
 
     async def ask_musicbrainz() -> LookupResult:

@@ -14,6 +14,11 @@ def plain_title(title: str) -> str:
     return short or title
 
 
+def without_guests(artist: str) -> str:
+    """Artist without "feat. X"; keeps names such as "AC/DC" whole."""
+    return _FEATURING.sub("", artist).strip() or artist
+
+
 def plain_artist(artist: str) -> str:
     """Only the main artist."""
     short = re.split(r"\s*[;/\x00\n]\s*", _FEATURING.sub("", artist))[0].strip()

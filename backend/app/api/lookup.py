@@ -56,7 +56,7 @@ async def _search(file_id: str, first: bool, needs: tuple[str, ...], find) -> Lo
     """`first`: a new search starts, so the websites are asked again."""
     _, tags, _ = await _read(file_id)
     if not all(getattr(tags, field) for field in needs):
-        return LookupResult(note=f"Needs {', '.join(needs[:-1])} and {needs[-1]}")
+        return LookupResult(note=f"Needs {' and '.join(needs)}")
     if first:
         song_search.start_new_search()
         cover_art_service.forget()
@@ -86,9 +86,8 @@ async def find_album(file_id: str, first: bool = True):
 
 @router.get("/album_artist/{file_id}", response_model=LookupResult)
 async def find_album_artist(file_id: str, first: bool = True):
-    """Search MusicBrainz, and else Deezer, for the artist of the whole album."""
-    needs = ("title", "artist", "album")
-    return await _search(file_id, first, needs, album_artist_service.find_album_artist)
+    """Search MusicBrainz, and else Deezer, for the artist of the album. If not found, that of the song."""
+    return await _search(file_id, first, ("artist",), album_artist_service.find_album_artist)
 
 
 @router.get("/cover/{file_id}", response_model=LookupResult)
