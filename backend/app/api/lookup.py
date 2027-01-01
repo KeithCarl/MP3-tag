@@ -10,6 +10,7 @@ from app.models.file_info import TagData
 from app.models.responses import LookupResult
 from app.services import (
     album_artist_service,
+    album_service,
     bpm_service,
     cover_art_service,
     genre_service,
@@ -75,6 +76,12 @@ async def find_genre(file_id: str, first: bool = True):
 async def find_year(file_id: str, first: bool = True):
     """Search MusicBrainz, and else Apple, for the year the song first came out."""
     return await _search(file_id, first, ("title", "artist"), year_service.find_year)
+
+
+@router.get("/album/{file_id}", response_model=LookupResult)
+async def find_album(file_id: str, first: bool = True):
+    """Search MusicBrainz, and else Deezer, for the original album of the song."""
+    return await _search(file_id, first, ("title", "artist"), album_service.find_album)
 
 
 @router.get("/album_artist/{file_id}", response_model=LookupResult)

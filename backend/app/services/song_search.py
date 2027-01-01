@@ -11,7 +11,7 @@ from app.services import apple_service, deezer_service, musicbrainz_service
 from app.services.song_match import plain_artist, plain_title, same_artist, same_title
 
 RECORDING_URL = "https://musicbrainz.org/ws/2/recording"
-PAGE_SIZE = 50
+PAGE_SIZE = 100  # the most MusicBrainz gives
 # How long to keep trying for one answer, and how long to leave a busy MusicBrainz alone
 _PATIENCE_SECONDS = 30
 _REST_SECONDS = 120

@@ -13,6 +13,7 @@ _QUOTA_ERROR = 4
 _BUSY_PAUSE_SECONDS = 5
 _MAX_REMEMBERED = 60
 _MAX_ALBUMS = 3
+_MAX_ALBUMS_OF_SONG = 8
 # These say nothing about the music
 _NO_GENRES = {"", "All", "Films/Games", "Film Scores", "Game Scores", "Soundtracks", "Kids"}
 # Some programs read "/" as the start of the next genre
@@ -86,6 +87,12 @@ async def find_album_artist(album: str, artist: str, title: str) -> str | None:
         return ((await _get(f"/album/{on['id']}")).get("artist") or {}).get("name")
     found = _best(album, await _search_albums(album, artist))
     return found["artist"]["name"] if found else None
+
+
+async def find_albums(title: str, artist: str) -> list[dict]:
+    """Details of the best known albums with this song."""
+    ids = dict.fromkeys(a["id"] for a in await _search_albums_with_song(title, artist) if a.get("id"))
+    return [await _get(f"/album/{id_}") for id_ in list(ids)[:_MAX_ALBUMS_OF_SONG]]
 
 
 async def find_genres(title: str, artist: str, album: str) -> list[str]:

@@ -412,6 +412,71 @@ def test_album_artist_needs_an_album(client, song, monkeypatch):
     assert album_artist(client, song)["note"] == "Needs title, artist and album"
 
 
+# --- Album ---
+
+def album(client, song):
+    return client.get(f"/api/v1/lookup/album/{song}").json()
+
+
+def edition(group, title, date, artist="ABBA", *kinds, primary="Album", status="Official"):
+    group = {"id": group, "title": title, "primary-type": primary, "secondary-types": list(kinds)}
+    return {"title": title + " (edition)", "date": date, "status": status, "artist-credit": [{"name": artist}], "release-group": group}
+
+
+OTHERS = [
+    edition("gold", "ABBA Gold", "1973", "ABBA", "Compilation"), edition("hits", "Hits", "1972", "Various Artists"),
+    edition("live", "ABBA Live", "1971", "ABBA", "Live"),
+]
+
+
+@respx.mock
+def test_original_album(client, song):
+    releases = [
+        *OTHERS, edition("single", "Waterloo", "1970", primary="Single"), edition("boot", "Bootleg", "1970", status="Bootleg"),
+        edition("later", "Later", "1980"), edition("w", "Waterloo", "1999"), edition("w", "Waterloo", "1974-03-04"), edition("w", "Waterloo", ""),
+    ]
+    respx.get(MB).respond(json={"recordings": [recording(releases=releases[:5]), recording(releases=releases[5:])]})
+    body = album(client, song)
+    assert (body["value"], body["note"]) == ("Waterloo", "")
+
+
+@respx.mock
+def test_collection_if_there_is_no_album(client, song):
+    respx.get(MB).respond(json={"recordings": [recording(releases=OTHERS)]})
+    no_deezer()
+    body = album(client, song)
+    assert (body["value"], body["note"]) == ("ABBA Gold", "No album of the artist, but a collection")
+
+
+@respx.mock
+def test_album_from_deezer(client, song):
+    respx.get(MB).respond(503)
+    on_deezer(*(("Waterloo", "x", i) for i in (1, 2, 3, 4, 1)))
+    details = {
+        1: ("Gold", "1992", "album", "ABBA"), 2: ("Waterloo (Remastered)", "1974", "album", "ABBA"),
+        3: ("Waterloo Single", "1973", "single", "ABBA"), 4: ("Hits", "1970", "album", "Various Artists"),
+    }
+    for id_, (title, date, kind, artist) in details.items():
+        respx.get(f"https://api.deezer.com/album/{id_}").respond(
+            json={"title": title, "release_date": date, "record_type": kind, "artist": {"name": artist}})
+    body = album(client, song)
+    assert (body["value"], body["note"]) == ("Waterloo", "From Deezer")
+    no_deezer()
+    assert album(client, song)["retry"] is True
+
+
+@respx.mock
+@pytest.mark.parametrize("title,live", [
+    ("Waterloo (Live)", True), ("Waterloo - Live at Wembley", True), ("Waterloo [Recorded Live 1979]", True), ("Live and Let Die", False), ("Long Live", False),
+])
+def test_live_version_has_no_original_album(client, song, monkeypatch, title, live):
+    monkeypatch.setattr(lookup, "read_tags", lambda path: (TagData(artist="ABBA", title=title), None))
+    route = respx.get(MB).respond(json={"recordings": []})
+    no_deezer()
+    assert album(client, song)["note"] == ("Live version, can be from any concert" if live else "Album not found")
+    assert route.called is not live
+
+
 # --- Cover ---
 
 RELEASE = "https://musicbrainz.org/ws/2/release"
