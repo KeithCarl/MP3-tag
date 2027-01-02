@@ -90,6 +90,24 @@ class FolderTreeResponse(BaseModel):
     nodes: list[FolderNode]
 
 
+class MusicFolder(FolderNode):
+    removable: bool  # added in the app
+    available: bool  # false for a drive that is not connected
+    writable: bool
+
+
+class FolderPlace(BaseModel):
+    name: str
+    path: str
+
+
+class ServerFolder(BaseModel):
+    path: str  # empty for the list of drives
+    parent: str  # empty for the list of drives
+    folders: list[FolderPlace]
+    mp3_count: int
+
+
 class LookupResult(BaseModel):
     value: str | None = None
     note: str = ""  # why there is no value, or where it comes from

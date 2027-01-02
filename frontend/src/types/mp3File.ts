@@ -47,6 +47,22 @@ export interface FolderNode {
   children?: FolderNode[];
 }
 
+/** A folder with music: the main one, or one added in the app. */
+export interface MusicFolder extends FolderNode {
+  removable: boolean;
+  /** False for a drive that is not connected. */
+  available: boolean;
+  writable: boolean;
+}
+
+/** Any folder on the server, to choose one to add. An empty path is the list of drives. */
+export interface ServerFolder {
+  path: string;
+  parent: string;
+  folders: { name: string; path: string }[];
+  mp3_count: number;
+}
+
 export interface ScanResponse {
   files: MP3FileInfo[];
   total: number;

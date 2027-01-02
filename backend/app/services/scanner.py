@@ -5,11 +5,12 @@ from pathlib import Path
 from fastapi import HTTPException
 
 from app.config import settings
-from app.dependencies import register_file, make_file_id
+from app.dependencies import register_file
 from app.models.file_info import MP3FileInfo, FolderNode, ID3Version, TagData
 from app.services.backup_service import backup_exists
 from app.services.cover_service import cover_id
 from app.services.frame_service import read_frames
+from app.services.music_folders import display_dir
 from app.services.tag_reader import load_id3, read_tags, read_audio_info
 from app.utils.path_guard import validate_path
 
@@ -102,16 +103,10 @@ def _build_file_info(fpath: str, full: bool = False) -> MP3FileInfo:
         tag_data = TagData()
         id3_ver = ID3Version.NONE
 
-    allowed_root = Path(settings.allowed_root).resolve()
-    try:
-        rel_dir = str(Path(fpath).parent.relative_to(allowed_root))
-    except ValueError:
-        rel_dir = str(Path(fpath).parent)
-
     return MP3FileInfo(
         file_id=file_id,
         filename=os.path.basename(fpath),
-        path=rel_dir,
+        path=display_dir(Path(fpath).parent),
         size_bytes=size_bytes,
         duration_seconds=round(duration, 2),
         bitrate_kbps=bitrate,
@@ -123,7 +118,7 @@ def _build_file_info(fpath: str, full: bool = False) -> MP3FileInfo:
     )
 
 
-def _folder_node(folder: Path) -> FolderNode:
+def folder_node(folder: Path) -> FolderNode:
     """Count the MP3s directly in a folder and check for subfolders."""
     mp3_count = 0
     has_subdirs = False
@@ -147,7 +142,7 @@ def _folder_node(folder: Path) -> FolderNode:
 
 def describe_folder(path: str) -> FolderNode:
     """Describe one folder. Raises HTTPException like list_subdirs."""
-    return _folder_node(validate_path(path))
+    return folder_node(validate_path(path))
 
 
 def list_subdirs(path: str) -> list[FolderNode]:
@@ -163,4 +158,4 @@ def list_subdirs(path: str) -> list[FolderNode]:
         folders = [entry for entry in validated.iterdir() if entry.is_dir()]
     except PermissionError:
         raise HTTPException(403, "The app is not allowed to read this folder")
-    return [_folder_node(f) for f in sorted(folders, key=lambda f: f.name.lower())]
+    return [folder_node(f) for f in sorted(folders, key=lambda f: f.name.lower())]

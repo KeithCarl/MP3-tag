@@ -89,8 +89,8 @@ VITE_API_BASE_URL=http://localhost:8000 npm run dev
 - **`main.py`** — FastAPI app, CORS middleware, mounts `/api/v1` router
 - **`app/config.py`** — Pydantic settings from env vars (see `.env.example`)
 - **`app/dependencies.py`** — In-memory file registry: scan populates `{file_id → abs_path}`, all write ops look up paths here. `file_id` = first 16 hex chars of SHA-256 of the path.
-- **`app/utils/path_guard.py`** — Every path is resolved and checked to be under `ALLOWED_ROOT` before any filesystem operation. Never bypass this.
-- **`app/api/`** — One module per feature: `files`, `tags`, `covers`, `audio`, `transform`, `rename`, `musicbrainz`, `backup`, `lookup`
+- **`app/utils/path_guard.py`** — Every path is resolved and checked to be in one of the music folders before any filesystem operation. Never bypass this.
+- **`app/api/`** — One module per feature: `files`, `folders`, `tags`, `covers`, `audio`, `transform`, `rename`, `musicbrainz`, `backup`, `lookup`
 - **`app/services/`** — Business logic: `tag_reader`, `tag_writer` (mutagen), `rename_service`, `musicbrainz_service`, `backup_service`, `cover_service` (embedded pictures), `cover_art_service` (online covers), `filename_parser` (tags from file names), `actions_service` (case, replace, trim, number)
 - **`app/models/`** — Pydantic models shared across layers: `file_info.py` (core domain), `requests.py`, `responses.py`
 
@@ -105,6 +105,8 @@ Native frames: every other ID3 frame is listed in `MP3FileInfo.frames` by `servi
 Transforms: `/transform/preview` and `/transform/apply` work out different tags per file. To add a quick action, add a model in `models/transform.py`, handle it in `actions_service.build_transform`, and add a tab in `ActionsPanel.tsx`. Unchanged files are not written. The frontend applies one file per request, with `offset` and `total_files` for numbering.
 
 Browsing: `GET /files/tree` without a path opens `ALLOWED_ROOT`.
+
+Music folders: `ALLOWED_ROOT`, which can't be removed in the app, and those added with **Add folder or drive** (`services/music_folders.py`, `/folders`), kept in `backend/music_folders.json` (gitignored). `GET /folders/look` lists the names of all folders on the server, to choose one; the app has no password, which the owner accepted. A drive that is not connected stays in the list. `path` in the file info starts with the name of the added folder.
 
 Covers: `cover_id` in the file info is a fingerprint of the picture, `null` if there is none. Uploads are the raw JPEG/PNG body, max 10 MB, checked by content. Online covers are found through MusicBrainz and downloaded by release ID from coverartarchive.org, so the server needs internet access to both, and to archive.org. Deezer's covers come from `cdn-images.dzcdn.net`, Apple's from `is1-ssl.mzstatic.com` and the like.
 
@@ -128,7 +130,7 @@ Streaming scan: `POST /api/v1/files/scan-stream` returns SSE events (`{type: "fi
 - **`api/`** — One module per backend route group. `filesApi.ts` contains both the axios-based methods and the `scanStream` SSE reader (uses raw `fetch` for streaming)
 - **`components/layout/AppShell.tsx`** — Top-level layout: sidebar (folder browse + tree + scan progress), main area (rename/MusicBrainz panel via `activePanel` + filter + file table + selection toolbar), tag panel on the right
 - **`components/tags/`** — `TagPanel` (always visible; edits one or many files, `<keep>` where they differ), `TagField`, `CoverArt`, `CoverSearch`, `DryRunDiff`, `FrameList` (native frames)
-- **`components/files/`** — `FolderTree` (ticked folders are the loaded ones; ticking adds a folder, clicking its name shows only that one), `FileFilter`, `FileTable` (draws only the rows on screen, see `useRowWindow`; all rows must have the same height), `ColumnHeader` (sort, resize), `ColumnMenu`, `FileRow`, `SelectionToolbar`, `ScanProgressBar`
+- **`components/files/`** — `FolderTree` (ticked folders are the loaded ones; ticking adds a folder, clicking its name shows only that one), `AddFolderDialog` (looks for a folder on the server), `FileFilter`, `FileTable` (draws only the rows on screen, see `useRowWindow`; all rows must have the same height), `ColumnHeader` (sort, resize), `ColumnMenu`, `FileRow`, `SelectionToolbar`, `ScanProgressBar`
 - **`components/transform/`** — `FilenameTagsPanel` and `ActionsPanel`, both built on `TransformPanel` (live preview + apply)
 - **`components/lookup/`** — `LookupPanel` ("Find tags"): searches BPM, genre, year, album, album artist, lyrics and cover side by side, one song at a time each
 - **`components/player/`** — `PlayerBar`, shown at the bottom while a song is in the player
@@ -146,7 +148,8 @@ API base URL is set via `VITE_API_BASE_URL` env var (falls back to `http://local
 
 | Variable | Default | Description |
 |---|---|---|
-| `ALLOWED_ROOT` | `/music` | Filesystem jail for all file operations |
+| `ALLOWED_ROOT` | `/music` | The main music folder. Files outside it and the added folders are never touched |
+| `FOLDERS_FILE` | `backend/music_folders.json` | List of the music folders added in the app |
 | `CORS_ORIGINS` | `["http://localhost:5173"]` | Allowed CORS origins (JSON array) |
 | `MUSICBRAINZ_USER_AGENT` | `MP3TagEditor/1.0 (...)` | Name of the app, required by MusicBrainz and LRCLIB, also sent to Apple |
 | `MAX_SCAN_DEPTH` | `5` | Max directory recursion depth |
