@@ -9,6 +9,10 @@ class ScanRequest(BaseModel):
     limit: int | None = None
 
 
+class AddFolderRequest(BaseModel):
+    path: str
+
+
 class TagWriteRequest(BaseModel):
     tags: TagData
     # Native frames by key, such as TBPM. Missing = keep, empty = remove

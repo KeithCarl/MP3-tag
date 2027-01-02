@@ -155,7 +155,7 @@ def test_browse_without_path_opens_music_folder(client, allowed_root_override):
 
 def test_browse_problems_are_explained(client, allowed_root_override):
     song = create_minimal_mp3(allowed_root_override / "a.mp3")
-    cases = {"/": str(allowed_root_override), str(song): "not a folder"}
+    cases = {"/": "not in your music folders", str(song): "not a folder"}
     for path, expected in cases.items():
         resp = client.get("/api/v1/files/tree", params={"path": path})
         assert resp.status_code in (400, 403)

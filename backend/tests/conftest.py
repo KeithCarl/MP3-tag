@@ -34,6 +34,12 @@ def allowed_root_override(tmp_path: Path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_added_folders(tmp_path_factory, monkeypatch):
+    """Tests never use the real list of added folders."""
+    monkeypatch.setattr(settings, "folders_file", str(tmp_path_factory.mktemp("list") / "folders.json"))
+
+
+@pytest.fixture(autouse=True)
 def no_waiting(monkeypatch):
     """Tests never talk to the real websites, so there is no need to be patient."""
     monkeypatch.setattr(settings, "musicbrainz_rate_limit_seconds", 0)

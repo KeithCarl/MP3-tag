@@ -18,7 +18,7 @@ export function FolderPathInput({ onSubmit, isLoading }: FolderPathInputProps) {
         onKeyDown={(e) => e.key === 'Enter' && onSubmit(path.trim())}
         placeholder="All music"
         aria-label="Folder"
-        title="Leave empty to see all your music, or type a folder"
+        title="Leave empty to see all your music folders, or type one"
         className="flex-1 min-w-0 bg-gray-700 text-gray-100 rounded px-2 py-1.5 text-sm border border-gray-600 focus:outline-none focus:border-blue-500"
       />
       <button
